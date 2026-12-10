@@ -5,6 +5,7 @@ import argparse
 import json
 import shutil
 import subprocess
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,7 +20,14 @@ STATE_PATH = Path("data/release_state.json")
 BASE_IMAGE = "selfheal-demo:0.1"
 CLUSTER = "selfheal"
 RECENT_SECONDS = 900
+QUIET_PATH = Path("data/quiet_until")
+QUIET_SECONDS = 75  # Readings from before a reset linger for about a minute.
 MAX_CODE_BYTES = 200_000
+
+
+def settling() -> bool:
+    """True just after a reset, while old readings could still trigger an action."""
+    return QUIET_PATH.exists() and time.time() < float(QUIET_PATH.read_text())
 
 
 def read_state() -> dict:
@@ -91,6 +99,7 @@ def deploy_code(code: str, filename: str = "app.py") -> dict:
     good = previous if _service_is_healthy() else state.get("known_good_image")
     _run("docker", "build", "-t", tag, str(build))
     _run(kind, "load", "docker-image", tag, "--name", CLUSTER)
+    QUIET_PATH.unlink(missing_ok=True)
     set_image(tag)
     release = {
         "current_image": tag,
@@ -104,8 +113,20 @@ def deploy_code(code: str, filename: str = "app.py") -> dict:
 
 
 def reset() -> None:
-    """Return to the original image and clear demo state so a rehearsal starts clean."""
+    """Return to one pod of the original image with normal traffic and clean state."""
+    from datetime import datetime as now
+
+    from .executor import apps_api
+
+    QUIET_PATH.parent.mkdir(parents=True, exist_ok=True)
+    QUIET_PATH.write_text(str(time.time() + QUIET_SECONDS))
     set_image(BASE_IMAGE)
+    api = apps_api()
+    api.patch_namespaced_deployment_scale("demo-app", NAMESPACE, {"spec": {"replicas": 1}})
+    # A restart clears leaked memory or stuck connections, and ends any traffic spike.
+    stamp = {"spec": {"template": {"metadata": {"annotations": {"selfheal/resetAt": now.now(UTC).isoformat()}}}}}
+    for name in ("demo-app", "loadgen"):
+        api.patch_namespaced_deployment(name, NAMESPACE, stamp)
     for path in (STATE_PATH, Path("data/pending_approvals.json"), Path("data/policy_state.json")):
         path.unlink(missing_ok=True)
     record("demo_reset", {"image": BASE_IMAGE}, AUDIT_PATH)

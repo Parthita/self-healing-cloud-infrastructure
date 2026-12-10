@@ -10,8 +10,8 @@ from .config import PROMETHEUS_TIMEOUT, PROMETHEUS_URL
 
 # Keep query names explicit and validate them against the local Prometheus UI.
 QUERIES = {
-    "cpu_cores": 'sum(rate(container_cpu_usage_seconds_total{namespace="default",pod=~"demo-app-.*",container!="POD",container!=""}[2m]))',
-    "memory_bytes": 'sum(container_memory_working_set_bytes{namespace="default",pod=~"demo-app-.*",container!="POD",container!=""})',
+    "cpu_cores": 'max(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="default",pod=~"demo-app-.*",container!="POD",container!=""}[1m])))',
+    "memory_bytes": 'max(sum by (pod) (container_memory_working_set_bytes{namespace="default",pod=~"demo-app-.*",container!="POD",container!=""}))',
     "pod_restarts": 'sum(increase(kube_pod_container_status_restarts_total{namespace="default",pod=~"demo-app-.*"}[5m]))',
     "http_requests_per_second": 'sum(rate(demo_requests_total[1m]))',
     "http_5xx_per_second": 'sum(rate(demo_requests_total{status=~"5.."}[1m]))',

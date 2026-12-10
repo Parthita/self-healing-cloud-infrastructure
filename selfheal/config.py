@@ -25,5 +25,11 @@ GROUND_TRUTH_PATH = os.getenv("GROUND_TRUTH_PATH", "data/ground_truth.jsonl")
 LLM_ENABLED = os.getenv("LLM_ENABLED", "false").lower() == "true"
 LLM_API_KEY = os.getenv("LLM_API_KEY", os.getenv("OPENAI_API_KEY", ""))
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
-LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/free")
+LLM_MODEL = os.getenv("LLM_MODEL", "meta/muse-ember-1.1:free")
+# Muse Ember always reasons; a low effort keeps the answer quick.
+LLM_REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "low")
+DECIDER_ENABLED = os.getenv("DECIDER_ENABLED", "false").lower() == "true"
+DECIDER_MODEL = os.getenv("DECIDER_MODEL", "perplexity/pplx-decider-v1.3:free")
+DECIDER_URL = os.getenv("DECIDER_URL", "https://openrouter.ai/api/alpha/decisions")
+DECIDER_MIN_PROBABILITY = min(0.95, max(0.5, float(os.getenv("DECIDER_MIN_PROBABILITY", "0.5"))))
 LLM_TIMEOUT_SECONDS = max(2.0, float(os.getenv("LLM_TIMEOUT_SECONDS", "60")))

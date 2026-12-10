@@ -9,6 +9,7 @@ from .config import (
     LLM_BASE_URL,
     LLM_ENABLED,
     LLM_MODEL,
+    LLM_REASONING_EFFORT,
     LLM_TIMEOUT_SECONDS,
     MEMORY_ALERT_RATIO,
 )
@@ -36,6 +37,29 @@ def diagnose_with_rules(incident: dict) -> RecoveryProposal:
             evidence=[f"http_5xx_per_second={metrics['http_5xx_per_second']}", f"recent_release={release['image']}", *errors[-1:]],
             confidence=0.86, action="rollback", target="demo-app",
             rationale=f"Return to the last healthy image {release['previous_image']}, then verify.", diagnosis_source="rules",
+        )
+    if metrics.get("replicas_available") == 0:
+        return RecoveryProposal(
+            cause="No application pods are running",
+            evidence=["replicas_available=0.0"],
+            confidence=0.9, action="scale", target="demo-app", replicas=2,
+            rationale="Restore running pods, then verify traffic.", diagnosis_source="rules",
+        )
+    stuck = [line for line in incident.get("logs") or [] if "pool exhausted" in line]
+    if stuck and metrics.get("http_5xx_per_second", 0) > 0.1:
+        return RecoveryProposal(
+            cause="Database connections are stuck inside the running process",
+            evidence=[f"http_5xx_per_second={metrics['http_5xx_per_second']}", stuck[-1]],
+            confidence=0.8, action="restart", target="demo-app",
+            rationale="A restart releases the stuck connections; verify errors stop.", diagnosis_source="rules",
+        )
+    if (metrics.get("cpu_cores", 0) >= incident.get("cpu_limit_cores", 0.5) * 0.9
+            and metrics.get("http_requests_per_second", 0) >= 4):
+        return RecoveryProposal(
+            cause="CPU saturated while request traffic is high",
+            evidence=[f"cpu_cores={metrics['cpu_cores']}", f"http_requests_per_second={metrics['http_requests_per_second']}"],
+            confidence=0.8, action="scale", target="demo-app", replicas=3,
+            rationale="Spread the demand over more pods, then verify CPU falls.", diagnosis_source="rules",
         )
     if metrics.get("memory_bytes", 0) > incident.get("memory_limit_bytes", float("inf")) * incident.get("memory_alert_ratio", MEMORY_ALERT_RATIO):
         return RecoveryProposal(
@@ -91,6 +115,7 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
         "anomaly_reasons": incident.get("anomaly_reasons", []),
         "logs": (incident.get("logs") or [])[-20:],
         "recent_release": incident.get("recent_release"),
+        "memory_bytes_two_minutes_ago": incident.get("memory_bytes_two_minutes_ago"),
     }
     allowed_evidence = {
         f"{key}={value}"
@@ -102,6 +127,8 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
     allowed_evidence.update(str(value) for value in packet["logs"])
     if packet["failure_probability"] is not None:
         allowed_evidence.add(f"failure_probability={packet['failure_probability']}")
+    if packet["memory_bytes_two_minutes_ago"] is not None:
+        allowed_evidence.add(f"memory_bytes_two_minutes_ago={packet['memory_bytes_two_minutes_ago']}")
     if packet["recent_release"]:
         allowed_evidence.add(f"recent_release={packet['recent_release']['image']}")
     schema = {
@@ -121,7 +148,7 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
     request_body = {
         "model": LLM_MODEL,
         "temperature": 0,
-        "max_tokens": 700,
+        "max_tokens": 4000,  # Reasoning tokens count against this.
         "response_format": {"type": "json_schema", "json_schema": {"name": "recovery_proposal", "strict": True, "schema": schema}},
         "messages": [
             {"role": "system", "content": (
@@ -131,8 +158,12 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
                 "Do not invent observations or paraphrase evidence. "
                 "You may only propose an action; you cannot execute tools or commands. "
                 "Use target demo-app. Prefer action none when evidence does not justify recovery. "
-                "Use restart only for evidence of a recoverable process/container fault; "
-                "scale only for clear sustained capacity pressure. "
+                "Use restart for a recoverable fault held inside the running process: memory at the alert "
+                "threshold (it will be killed at the limit, and growth from two minutes ago indicates a leak), "
+                "or logs showing exhausted or stuck connections, threads or other resources. "
+                "Use scale with replicas 3 when CPU is saturated while request traffic is high, "
+                "and scale with replicas 2 when replicas_available is 0. "
+                "If logs only warn and nothing is failing yet, explain the risk and use none. "
                 "Use rollback only when recent_release is present and errors point to that release. "
                 "In cause and rationale, name the failing code error from the logs in plain language."
             )},
@@ -140,9 +171,7 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
         ],
     }
     if "openrouter.ai" in LLM_BASE_URL:
-        # Qwen 3.8 supports strict JSON schema; disable its optional thinking mode
-        # to reserve the small free-tier output budget for the typed final answer.
-        request_body["reasoning"] = {"effort": "none"}
+        request_body["reasoning"] = {"effort": LLM_REASONING_EFFORT}
     response = requests.post(
         f"{LLM_BASE_URL}/chat/completions",
         headers={"Authorization": f"Bearer {LLM_API_KEY}", "Content-Type": "application/json"},

@@ -42,7 +42,7 @@ The local kind cluster and `kube-prometheus-stack` were started on the developme
 
 With the default 85% alert threshold, the monitor recorded the memory anomaly and an evidence-backed `restart` proposal (confidence 0.82). The deterministic policy allowed the action. A live restart was executed (`incident_id=a8a63785-f609-427f-aa2c-cc50efd747aa`), replacing the pod and reducing memory from 241,213,440 bytes to 39,387,136 bytes. Successful 2xx traffic was 0.509 requests/second and the 5xx rate was zero. The first verifier attempt reported unresolved because the absent 5xx time series was treated as missing; after fixing that behavior, the correlated `verification_retry` audit event recorded `healthy`.
 
-This is a single operational smoke trial. Four fault samples do not support model training/evaluation, repeated-trial statistics, MTTD/MTTR claims, or comparison with a reactive baseline. This run used deterministic RCA because no LLM provider key was configured. The provider-backed LLM path is implemented and separately mocked in tests, but a live provider response remains unverified.
+This is a single operational smoke trial. Four fault samples do not support model training/evaluation, repeated-trial statistics, MTTD/MTTR claims, or comparison with a reactive baseline. The memory-leak recovery run used deterministic RCA. Separately, a live synthetic OpenRouter `openrouter/free` request returned a schema-valid, exact-evidence proposal (`action=none`, confidence 0.90); an initial response fell back after validation, and retry succeeded. This verifies provider integration only, not RCA accuracy.
 
 ## GAIA Companion metric detection
 
@@ -63,5 +63,5 @@ The test holdout contains 70 source series and 704,114 rows; training contains 2
 - Multi-class fault labels are collapsed to fault/normal for the first evaluation.
 - Service/KPI aggregation reduces topology information; traces and logs are available but not joined into this metric-only result.
 - Metric names include cumulative counters; a future study should derive rates and align trace/log evidence using timestamps and service IDs.
-- AIOpsArena does not declare a license in the repository README. Consult maintainers about reuse/redistribution. No result claims are made for GAIA or Challenge 2020 until their separate data workflows are run.
+- AIOpsArena does not state a license in its repository README; do not redistribute the raw archive without clarification. The GAIA point-anomaly evaluation is reported separately above; its repository has conflicting license declarations (see `docs/datasets.md`). Challenge 2020 was not downloaded or evaluated.
 

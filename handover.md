@@ -1,10 +1,10 @@
-# Handover: Finish the self-healing infrastructure demo tonight
+# Project handoff: self-healing cloud infrastructure
 
 ## Goal and priority
 
-Continue in this existing repository and make the strongest honest demonstration possible tonight. The repository already exists at `https://github.com/Parthita/self-healing-cloud-infrastructure` and has an `origin` remote. Do not create a duplicate repository. Do not reset or discard the current working-tree changes.
+Continue from the existing repository at `https://github.com/Parthita/self-healing-cloud-infrastructure`; do not create a duplicate repository. The handoff commit is already pushed to `main`.
 
-**Priority order:** (1) configure an authorized LLM provider key locally and verify live RCA; (2) collect more independent local fault trials and train/evaluate on those runs; (3) complete the remaining demo scenarios and frontend polish. The live cluster recovery has already been demonstrated once.
+**Current handoff status:** the local Kubernetes recovery smoke demo, free-route LLM integration check, two public-dataset offline experiments, research report, and one shareable generated dataset are complete. The live controller still uses deterministic telemetry rules because the offline benchmark models do not match its live feature schema. The Streamlit dashboard exists; visual polish and additional scenario coverage remain.
 
 ## Current verified state
 
@@ -15,9 +15,35 @@ Continue in this existing repository and make the strongest honest demonstration
 - One live memory-leak trial collected 22 samples (18 normal, 4 fault); the injector stopped at its safe memory cap after about 16 seconds. A policy-approved restart reduced memory from about 241 MiB to 39 MiB. Independent verification recorded healthy 2xx traffic and zero 5xx in `data/audit.jsonl`.
 - Raw local evidence is in ignored `data/telemetry-live-smoke.csv`, `data/ground_truth.jsonl`, and `data/audit.jsonl`; it is not pushed to Git.
 - Latest code verification: Ruff passed and **34 tests passed**. Rerun checks after any further edits.
-- Public benchmark workflows and measured results exist in `reports/aiopsarena-case1.json`, `reports/gaia-metric-detection.json`, and `docs/experiments.md`. Results are poor at the tested thresholds and must be reported as measured.
+- Public benchmark reports exist in `reports/aiopsarena-case1.json` and `reports/gaia-metric-detection.json`; measured results are poor at the tested thresholds. The reports and preprocessing/evaluation code are committed.
 - The host has an NVIDIA GPU, but the current classical scikit-learn models do not need it. Do not disable Secure Boot for this project.
-- Nothing has been committed or pushed from this work. Preserve the modifications and untracked deliverables listed by `git status`.
+- The handoff is committed and pushed to GitHub `main`; the curated local smoke dataset is included. Raw downloaded benchmark files, prepared benchmark CSVs, and trained model binaries remain local/ignored.
+
+## What is done, what remains, and what to do next
+
+### Done
+
+- Implemented the laptop-run Kubernetes demo, Prometheus collection, bounded fault injection, policy-gated recovery, audit log, verifier, API, and Streamlit dashboard.
+- Demonstrated one live memory-leak trial and verified a policy-approved rollout restart. Published its 22-row telemetry and ground-truth interval under `datasets/local-kubernetes/memory-leak-smoke/`.
+- Implemented structured LLM RCA and verified a live OpenRouter free-route synthetic diagnosis. The successful response cited packet evidence and chose `action=none`; the demo endpoint does not execute an action.
+- Downloaded and separately evaluated AIOpsArena single/case1 and GAIA Companion metric_detection. Their dataset descriptions, preprocessing, measured metrics, and reproduction commands are in `docs/datasets.md` and `docs/experiments.md`; result JSON is committed under `reports/`.
+- AIOpsArena is the source recorded in `models/schema.json` for local Isolation Forest and Random Forest artifacts. The local `.joblib` files are ignored and were not pushed. GAIA was used for a separate point-anomaly evaluation only; it did not train the failure predictor.
+
+### Remaining
+
+- Benchmark metrics are weak. AIOpsArena uses one case and has very high false alarms at the evaluated thresholds; GAIA point anomalies are not Kubernetes failures. Neither benchmark validates safe live recovery.
+- The saved public-benchmark models do not match the demo cluster's Prometheus feature schema, so the live control loop does not load/use them. The working live signal path is deterministic rules plus governed policy.
+- Only one local memory-leak trial exists, with four fault-labeled samples. Collect repeated independent runs and more fault scenarios before training a meaningful live model or reporting MTTD/MTTR/baseline results.
+- Loki/OpenTelemetry, bad-deployment/node faults, and a polished dashboard/demo narrative remain future work. The existing Streamlit dashboard is functional but basic.
+
+### Next steps for the teammate
+
+1. Read `README.md`, this handoff, then `docs/project-research-handoff.md` and `docs/experiments.md`.
+2. Clone the repository and follow the README to start the cluster and dashboard. Copy `.env.example` to `.env` and use your own provider key if you want live LLM RCA; do not ask for or reuse a key pasted in chat.
+3. Reproduce public-data results using the commands in `docs/datasets.md`. Downloads are intentionally not committed: AIOpsArena's selected archive is 126 MB and its repository does not state a license; GAIA's source contains conflicting license statements. Use the official download sources and do not rehost raw benchmark archives until rights are clarified.
+4. For the project-owned dataset, use the already published smoke CSV for inspection. Generate more local trials with `python -m selfheal.experiment`, preserving unique experiment IDs and ground-truth intervals.
+5. Train/evaluate only after collecting enough independent live runs with compatible features. Keep public-benchmark results separate from local Kubernetes results and retain group-aware splits.
+6. Before presenting, show the synthetic LLM diagnosis, one real recovery audit trail, the published dataset, the benchmark results and their limitations, then list repeated trials/live prediction as next work.
 
 ## Important gaps: be truthful in the presentation
 
@@ -127,6 +153,6 @@ At a measured five-second cadence, 36 samples is approximately a three-minute pr
 
 - Run `pytest -q` and `ruff check .` after any changes. Latest recorded result: 34 tests passed; Ruff passed.
 - Update README/docs only with commands that were actually run and results that were actually measured.
-- Record remaining blockers explicitly: live LLM provider call, multi-run local training/evaluation, Loki/traces, and the first failed trial due to a port-forward interruption.
+- Remaining work is multi-run local training/evaluation, additional fault scenarios, reactive baseline, and Loki/traces if time allows. LLM provider integration has been live-checked once; the first request fell back after validation, while retry succeeded.
 - Check `git status --short` and `git diff --check`. The user explicitly requested a handoff-ready commit and push, including the curated local dataset. Publish source, docs, tests, and `datasets/local-kubernetes/memory-leak-smoke/`; do not publish `.env`, raw `data/` logs, credentials, or generated benchmark downloads.
 - Report a concise status: cluster state, dry-run result, live recovery result, trial count, files produced, tests, and what remains incomplete. The Podman image workflow now exports a portable image archive directly into each kind node because kind's experimental rootless image loader cannot inspect the local tags.

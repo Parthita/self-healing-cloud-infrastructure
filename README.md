@@ -128,6 +128,8 @@ The selected case contains 27 metric CSVs, three ground-truth intervals, and 2,2
 
 GAIA is a separate labeled anomaly-detection benchmark. The default acquisition fetches only its 12.8 MB metric_detection archive; a streaming converter and source-file grouped holdout are documented in [docs/datasets.md](docs/datasets.md). Its actual group-held-out results are in [docs/experiments.md](docs/experiments.md). It is not combined with AIOpsArena.
 
+The public datasets are not stored in this repository; the acquisition commands fetch them from their official sources. AIOpsArena single/case1 was used for offline anomaly/failure evaluation and is the source for local saved model artifacts. GAIA metric_detection was used only for a separate point-anomaly experiment. Neither benchmark model is active in the live Kubernetes loop because its feature schema does not match live Prometheus metrics. The small project-generated Kubernetes smoke dataset is shared under `datasets/local-kubernetes/`.
+
 GAIA companion metrics, forecast, logs or selected MicroSS subsets can be fetched separately. AIOps Challenge 2020 has a non-commercial-use gate and is not mixed into AIOpsArena data. The datasets have different systems, schemas, licensing and native sampling rates, so cross-source row-wise joins or random row splits are invalid.
 
 To train final artifacts after the leakage-aware evaluation:
@@ -147,7 +149,7 @@ Do not treat the single-case benchmark model as calibrated for the live demo. Th
 - The report includes precision, recall, F1, PR-AUC, false positive rate, false alarms per hour, observed sampling frequency and split metadata. Timing/recovery metrics require real wall-clock experiment records.
 - The measured false-alarm rates are high. These models are research baselines, not safe autonomous triggers. Recovery remains controlled by the explicit policy and confidence threshold.
 - AIOpsArena README describes a general 60-second metric cadence, while this case is actually 15 seconds; preserve cadence from each case.
-- GAIA and AIOps Challenge are not claimed as evaluated until their format-specific preparation and separate experiments are run.
+- GAIA metric_detection was evaluated separately as a point-anomaly benchmark; it is not Kubernetes failure-prediction data. AIOps Challenge 2020 was not downloaded/evaluated. See `docs/datasets.md` and `docs/experiments.md` for exact status and reuse notes.
 - The local cluster smoke path has been run once end to end, including a real policy-governed rollout restart and independent verification. Multi-run, multi-scenario evaluation and a reactive baseline remain to be collected. Loki/OpenTelemetry, bad deployment, node faults, and a live LLM-provider call are not part of this verified run.
 
 ## Tests

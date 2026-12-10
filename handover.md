@@ -1,13 +1,12 @@
 # Project handoff: self-healing cloud infrastructure
 
-Last updated 2026-12-10. Group B07. Presentation with a live demo on Saturday 2026-12-12.
+Last updated 2026-12-11. Group B07. Presentation with a live demo on Saturday 2026-12-12.
 
 ## Where the code is
 
 - Repository: `https://github.com/Parthita/self-healing-cloud-infrastructure`. Continue there; do not create a duplicate.
-- Work is on branch `feature/release-rollback-demo`. It is pushed up to commit `0222264`; `main` is still at `954875a`.
-- **Not yet committed at the time of writing:** the web console, organisation policy gate, Windows lock fix and this handover. Commit and push them before anyone else clones.
-- Checks: 72 tests passed and Ruff passed.
+- Release rollback, web console, organisation policy, forecast, fault scenarios, and trial-report changes were merged through PR #1; GitHub `main` is at merge commit `18974c5`. This checkout is on `feature/release-rollback-demo` at that same commit. The local `main` ref is stale.
+- The original handoff recorded 72 tests passing on the contributor machine. Ruff passes in this Fedora workspace. A local pytest rerun collected 72 tests and passed through `test_org_policy`; it then stalled on the API policy-write TestClient request, so the complete 72-test suite is not currently confirmed here. Recheck on the presentation machine.
 
 ## What works now
 
@@ -39,6 +38,8 @@ One run each, with the AI choosing the action. These are smoke tests, not resear
 
 The memory-leak run predates the 30-second wait before verification. The stuck-connections run was delayed by a cooldown reset bug that is now fixed. Rerun both for current times.
 
+These are one-off smoke measurements, not repeated experiments. Their per-trial telemetry/audit bundle is not committed, so do not report them as statistical results.
+
 An approval-gated restart was also run end to end: policy held it, a token-authenticated approval released it, and the service was verified healthy.
 
 ### Not tried yet
@@ -47,6 +48,7 @@ An approval-gated restart was also run end to end: policy held it, a token-authe
 - **Save policy** on the new console (the API call behind it is tested).
 - `scripts\start-demo.ps1` after a reboot (tested only with everything already running).
 - A full reactive-baseline trial on the cluster.
+- Repeated matched runs and a multi-trial statistical report.
 
 ## Start the demo (Windows)
 
@@ -86,7 +88,7 @@ Restart the API and monitor after changing `.env`. Policy changes made in the co
 
 ## Be truthful in the presentation
 
-- Live detection uses thresholds and log patterns, **not** the machine-learning models. Predict is a straight-line memory trend, not machine learning.
+- Live detection uses thresholds and log patterns, **not** the offline machine-learning models. Predict is a straight-line memory trend, not trained ML.
 - Public benchmark results are poor: on AIOpsArena, Isolation Forest and the predictor flagged every normal test sample.
 - A rollback returns to the previous version. It does not fix the code.
 - Kubernetes already restarts a single crashed pod; do not claim that as this system's recovery.
@@ -96,17 +98,18 @@ Restart the API and monitor after changing `.env`. Policy changes made in the co
 
 ## Next work
 
-1. Commit and push the uncommitted files.
-2. Rehearse each failure from the console and record a backup video.
-3. Fix `label_future_failures` in `selfheal/dataset.py`: it also marks samples already inside a fault as prediction targets. This changes the committed benchmark numbers, so rerun them.
-4. Run at least five trials per failure in both monitor modes, then build the comparison report.
-5. Train and evaluate the two models on that local data, and only then connect prediction to the live loop.
-6. Add RCA accuracy scoring against injected ground truth, then RAG, Loki and node faults if time allows.
+1. Rehearse bad-release upload → detection → policy → rollback → independent verification. Record a screen video.
+2. Exercise the console policy-save and upload flows and `scripts/start-demo.ps1` after a clean restart; those paths are marked untried above.
+3. Run a small matched reactive/self-healing experiment using the same fault/workload and save telemetry, ground truth, audit, and `selfheal.trial_report` output together.
+4. Fix `label_future_failures` in `selfheal/dataset.py`: it also marks samples already inside a fault as prediction targets. Re-run the public benchmark after the fix.
+5. Build live-compatible ML only after collecting more independent local trials. Current AIOpsArena-trained files do not match the local Prometheus feature schema, and the gradual-memory forecast is a straight-line trend, not machine learning.
+6. Keep Loki, OpenTelemetry, node faults, RAG, and more complex ML outside the five-hour demo closeout unless the core demo and report are already verified.
 
 ## Data and research
 
-- Local smoke dataset: `datasets/local-kubernetes/memory-leak-smoke/` (22 samples: 18 fault, 4 normal). It was relabeled so the label follows the fault's effect.
+- Published project-owned smoke dataset: `datasets/local-kubernetes/memory-leak-smoke/` (22 samples: 18 fault, 4 normal). Four samples are during injection; 14 remain fault-labeled afterward while memory is elevated. This is one trial, not training-scale data.
+- In ignored local `data/`, `telemetry-local.csv` has one failed attempt plus one completed memory-leak attempt; it is not a broad multi-scenario dataset.
 - Fault labels now run from injection until the service is healthy for three samples, or to the end of the trial.
 - Benchmarks and reproduction commands: [docs/datasets.md](docs/datasets.md), [docs/experiments.md](docs/experiments.md), reports under `reports/`.
 - Raw benchmark downloads are not committed: AIOpsArena states no license and GAIA's license statements conflict.
-- Research summary: [docs/project-research-handoff.md](docs/project-research-handoff.md). It and `README.md` describe the earlier smoke trial in places; this file is the current state.
+- Research summary: [docs/project-research-handoff.md](docs/project-research-handoff.md). Read it with [docs/demo-runbook.md](docs/demo-runbook.md) for the rollback demo and the one-off smoke-result caveats.

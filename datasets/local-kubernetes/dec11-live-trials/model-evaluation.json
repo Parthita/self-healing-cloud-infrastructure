@@ -1,11 +1,11 @@
 {
   "input": "datasets/local-kubernetes/dec11-live-trials/telemetry.csv",
-  "rows": 58,
-  "experiments": 4,
+  "rows": 262,
+  "experiments": 19,
   "split_mode": "group_holdout",
   "split_seed": 42,
   "test_fraction": 0.25,
-  "sampling_interval_seconds": 5.037567,
+  "sampling_interval_seconds": 5.0366005000000005,
   "features": [
     "cpu_cores",
     "memory_bytes",
@@ -15,22 +15,22 @@
     "request_latency_p95_seconds"
   ],
   "split": {
-    "train_group_count": 3,
-    "test_group_count": 1,
-    "train_group_ids_sha256": "0347536592fada83d26e1d68b2db5596e9bff78c0bce019d17d925f89f686dfe",
-    "test_group_ids_sha256": "db5bccbf65909bcb1f0b3e8371efd1aed68b6ef6bcae3557a6a1a8f7577392ea",
-    "train_rows": 45,
-    "test_rows": 13
+    "train_group_count": 14,
+    "test_group_count": 5,
+    "train_group_ids_sha256": "9115e3b47f97de72b5d25f8cf5aaa021e5f674fc8e30f32a5af93ba7ee2defd5",
+    "test_group_ids_sha256": "6bede299092f8d0f3db2591adf0e4ece29a2cb6272b928e9bd8c48258a8561ff",
+    "train_rows": 175,
+    "test_rows": 87
   },
   "anomaly_detection": {
     "scaled_logistic_baseline": {
       "status": "measured",
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0,
-      "pr_auc": 0.6166666666666667,
-      "false_positive_rate": 0.0,
-      "false_alarms_per_hour": 0.0
+      "precision": 0.5454545454545454,
+      "recall": 0.46153846153846156,
+      "f1": 0.5,
+      "pr_auc": 0.4612455379578667,
+      "false_positive_rate": 0.06756756756756757,
+      "false_alarms_per_hour": 48.29512351500644
     },
     "isolation_forest": {
       "status": "measured",
@@ -38,19 +38,19 @@
       "precision": 0.0,
       "recall": 0.0,
       "f1": 0.0,
-      "pr_auc": 0.2826662226662227,
-      "false_positive_rate": 0.0,
-      "false_alarms_per_hour": 0.0
+      "pr_auc": 0.22210362755336474,
+      "false_positive_rate": 0.16216216216216217,
+      "false_alarms_per_hour": 115.90829643601546
     }
   },
   "failure_prediction": {
     "status": "measured",
-    "precision": 0.5384615384615384,
-    "recall": 1.0,
-    "f1": 0.7,
-    "pr_auc": 0.37757242757242754,
-    "false_positive_rate": 1.0,
-    "false_alarms_per_hour": 714.6306937456117
+    "precision": 0.2727272727272727,
+    "recall": 0.1875,
+    "f1": 0.2222222222222222,
+    "pr_auc": 0.32727144336043407,
+    "false_positive_rate": 0.11267605633802817,
+    "false_alarms_per_hour": 80.53722005882764
   },
   "limitations": [
     "Independent source series are held out by experiment ID.",

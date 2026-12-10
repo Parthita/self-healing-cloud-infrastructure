@@ -82,7 +82,7 @@ The monitor detects memory at 85% of the container limit. Its evidence-based dia
 
 After reviewing the local-only endpoint and policy, set `DRY_RUN=false` in `.env` and restart the API/monitor to permit the actual Kubernetes patch. Shell actions and arbitrary targets are never allowed. Release rollback is available only when a recent deployment and known-good image are recorded; policy can require approval or block it. Verification waits for successful request traffic, reduced 5xx rate and/or lower memory; a Kubernetes API success alone is not considered recovery. The memory leak is capped below the pod limit to leave the monitor time to act.
 
-Other bounded fault scenarios are `pod-crash`, `memory-pressure`, and `http-5xx`. HTTP 5xx alone deliberately produces a no-action diagnosis because a restart is not justified by that evidence.
+Other bounded fault scenarios include `pod-crash`, `memory-pressure`, `http-5xx`, and `traffic-spike`. A normal-control run does not inject a fault. HTTP 5xx alone is documented as a no-action case when restart evidence is insufficient.
 
 ### Collect labeled data from our own Kubernetes experiments
 
@@ -112,7 +112,7 @@ One local kind memory-leak smoke trial collected 22 samples: 4 normal and 18 fau
 
 This is one smoke trial, not a statistically meaningful model evaluation. A live synthetic OpenRouter `openrouter/free` RCA request returned a schema-valid, evidence-grounded proposal (`action=none`, confidence 0.90); policy therefore executed nothing. An initial request fell back after validation, and a retry succeeded. This verifies the integration path, not RCA accuracy.
 
-A second published [local trial set](datasets/local-kubernetes/dec11-live-trials/README.md) contains 58 real Prometheus rows across one memory-leak, one HTTP 5xx, one memory-pressure, and one pod-crash run. It includes grouped Isolation Forest and Random Forest results; both are weak on this tiny holdout, and neither drives live recovery. A separate memory-leak audit excerpt documents LLM diagnosis → independent review → policy approval → restart → healthy verification. Do not report production accuracy, repeated-run recovery rates, MTTD/MTTR, or a reactive comparison: these are single demonstration runs and no matched reactive trial is complete.
+A second published [local trial set](datasets/local-kubernetes/dec11-live-trials/README.md) contains 262 measured Prometheus rows across 19 runs: three runs for each of five injected faults and four no-injection controls. One control has a verified post-reset starting state. Grouped logistic, Isolation Forest, and Random Forest results are exploratory; the current holdout remains weak and the earlier runs may carry state between trials. These models do not drive live recovery. A separate memory-leak audit excerpt documents LLM diagnosis → independent review → policy approval → restart → healthy verification. Do not report production accuracy, repeated-run recovery rates, MTTD/MTTR, or a reactive comparison: no matched reactive trial is complete.
 
 ### Compare against the reactive baseline
 
@@ -168,13 +168,13 @@ Do not treat the single-case benchmark model as calibrated for the live demo. Th
 ## Research method and limitations
 
 - Detection compares a supervised logistic baseline and Isolation Forest fitted only on normal training data.
-- Prediction uses Random Forest for a three-minute (12 × 15-second) future-fault target.
+- The public AIOpsArena run evaluates Random Forest for a 12-sample future-fault target at that case's observed 15-second cadence. The local kind report separately uses three samples at about five seconds.
 - The single public case uses a purged chronological holdout because there are no independent run IDs. This is within-case evidence only, not cross-run validation.
 - The report includes precision, recall, F1, PR-AUC, false positive rate, false alarms per hour, observed sampling frequency and split metadata. Timing/recovery metrics require real wall-clock experiment records.
 - The measured false-alarm rates are high. These models are research baselines, not safe autonomous triggers. Recovery remains controlled by the explicit policy and confidence threshold.
 - AIOpsArena README describes a general 60-second metric cadence, while this case is actually 15 seconds; preserve cadence from each case.
 - GAIA metric_detection was evaluated separately as a point-anomaly benchmark; it is not Kubernetes failure-prediction data. AIOps Challenge 2020 was not downloaded/evaluated. See `docs/datasets.md` and `docs/experiments.md` for exact status and reuse notes.
-- The local cluster smoke path has been run once end to end, including a real policy-governed rollout restart and independent verification. Multi-run, multi-scenario evaluation and a reactive baseline remain to be collected. Loki/OpenTelemetry, bad deployment, node faults, and a live LLM-provider call are not part of this verified run.
+- The local kind collection now includes repeated memory leak, memory pressure, HTTP 5xx and pod-crash trials. A recorded memory-leak run completed LLM diagnosis, independent review, policy-gated restart and healthy verification. There is not yet a matched reactive baseline, and the trained ML models do not drive live recovery. Loki/OpenTelemetry and node-failure experiments remain future work; bad-release rollback and a live LLM call were rehearsed separately.
 
 ## Tests
 
@@ -189,4 +189,4 @@ pytest -q
 - `demo-app/` and `deploy/`: bounded test service, Kubernetes manifests and local cluster configuration
 - `dashboard/`: Streamlit incident, health, approval and results viewer
 - `scripts/`: cluster bootstrap and dataset acquisition
-- `docs/`: contracts, dataset assessment, experiment results and demonstration notes
+- `docs/`: contracts, dataset assessment, experiment results, [presentation brief](docs/presentation-brief.md), and demonstration notes

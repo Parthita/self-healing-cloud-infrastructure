@@ -1,15 +1,16 @@
 {
-  "created_at_utc": "2026-12-10T23:09:18Z",
-  "source": "live Prometheus scrape from local kind cluster selfheal; telemetry is measured, not simulated",
+  "created_at_utc": "2026-12-10T23:55:07.651920+00:00",
+  "source": "live Prometheus scrapes from the local kind cluster; measured, not simulated",
   "sampling_target_seconds": 5,
-  "telemetry_rows": 58,
-  "completed_trials": 4,
+  "telemetry_rows": 262,
+  "completed_trials": 19,
   "fault_sample_counts": {
-    "normal": 27,
-    "memory-leak": 10,
-    "http-5xx": 13,
-    "memory-pressure": 5,
-    "pod-crash": 3
+    "normal": 192,
+    "memory-leak": 16,
+    "http-5xx": 23,
+    "memory-pressure": 11,
+    "pod-crash": 11,
+    "traffic-spike": 9
   },
   "trials": [
     {
@@ -59,16 +60,201 @@
       },
       "fault_start": "2026-12-10T23:08:03.967074+00:00",
       "fault_end": "2026-12-10T23:08:14.146647+00:00"
+    },
+    {
+      "experiment_id": "f5b879a0-777e-4143-afd5-734e5438d468",
+      "fault": "memory-leak",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 6,
+        "memory-leak": 3
+      },
+      "fault_start": "2026-12-10T23:18:44.998624+00:00",
+      "fault_end": "2026-12-10T23:18:57.140605+00:00"
+    },
+    {
+      "experiment_id": "f64d0470-aa4b-494d-864c-dc954cf2eb70",
+      "fault": "http-5xx",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 6,
+        "http-5xx": 3
+      },
+      "fault_start": "2026-12-10T23:20:13.482959+00:00",
+      "fault_end": "2026-12-10T23:20:25.497318+00:00"
+    },
+    {
+      "experiment_id": "6170cc4c-03d6-47ef-99dd-7a03218fa322",
+      "fault": "memory-pressure",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 6,
+        "memory-pressure": 3
+      },
+      "fault_start": "2026-12-10T23:21:05.685388+00:00",
+      "fault_end": "2026-12-10T23:21:19.736817+00:00"
+    },
+    {
+      "experiment_id": "ea985bfd-47ae-40eb-846f-cf3e7aa7aec0",
+      "fault": "pod-crash",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 5,
+        "pod-crash": 4
+      },
+      "fault_start": "2026-12-10T23:21:59.163638+00:00",
+      "fault_end": "2026-12-10T23:22:14.460813+00:00"
+    },
+    {
+      "experiment_id": "2d2c710f-3bbd-4d05-a320-c262d43a2404",
+      "fault": "memory-leak",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 6,
+        "memory-leak": 3
+      },
+      "fault_start": "2026-12-10T23:23:07.862295+00:00",
+      "fault_end": "2026-12-10T23:23:20.015624+00:00"
+    },
+    {
+      "experiment_id": "96668281-7593-403a-ac16-17b9df621ca0",
+      "fault": "http-5xx",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 2,
+        "http-5xx": 7
+      },
+      "fault_start": "2026-12-10T23:23:59.092311+00:00",
+      "fault_end": "2026-12-10T23:24:11.130340+00:00"
+    },
+    {
+      "experiment_id": "053c12cc-45a3-4551-9de9-6f4e0e933656",
+      "fault": "memory-pressure",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 6,
+        "memory-pressure": 3
+      },
+      "fault_start": "2026-12-10T23:25:25.675184+00:00",
+      "fault_end": "2026-12-10T23:25:39.716010+00:00"
+    },
+    {
+      "experiment_id": "67a9ef67-31a9-4768-9c79-a2fc0bd601af",
+      "fault": "pod-crash",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 5,
+        "pod-crash": 4
+      },
+      "fault_start": "2026-12-10T23:26:42.993716+00:00",
+      "fault_end": "2026-12-10T23:26:58.349687+00:00"
+    },
+    {
+      "experiment_id": "e4c12d5c-12c6-43b0-ae59-09358a95afc9",
+      "fault": "normal",
+      "status": "completed",
+      "samples": 30,
+      "label_counts": {
+        "normal": 30
+      },
+      "fault_start": "2026-12-10T23:28:39.836857+00:00",
+      "fault_end": "2026-12-10T23:30:39.837153+00:00"
+    },
+    {
+      "experiment_id": "f0a217d1-6266-4e5c-a8d6-0682bf1e9822",
+      "fault": "normal",
+      "status": "completed",
+      "samples": 30,
+      "label_counts": {
+        "normal": 30
+      },
+      "fault_start": "2026-12-10T23:32:31.766075+00:00",
+      "fault_end": "2026-12-10T23:34:31.766579+00:00"
+    },
+    {
+      "experiment_id": "e8c89b68-e7eb-40f8-a8b3-990051a994e8",
+      "fault": "traffic-spike",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 6,
+        "traffic-spike": 3
+      },
+      "fault_start": "2026-12-10T23:35:24.185889+00:00",
+      "fault_end": "2026-12-10T23:35:36.413962+00:00"
+    },
+    {
+      "experiment_id": "c4d58910-2ff6-44d4-90b8-34ccbed54b9c",
+      "fault": "traffic-spike",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 6,
+        "traffic-spike": 3
+      },
+      "fault_start": "2026-12-10T23:36:24.741068+00:00",
+      "fault_end": "2026-12-10T23:36:37.096208+00:00"
+    },
+    {
+      "experiment_id": "fc64b56f-153e-48ec-8382-0b7303b2a41f",
+      "fault": "traffic-spike",
+      "status": "completed",
+      "samples": 9,
+      "label_counts": {
+        "normal": 6,
+        "traffic-spike": 3
+      },
+      "fault_start": "2026-12-10T23:37:20.304907+00:00",
+      "fault_end": "2026-12-10T23:37:32.719999+00:00"
+    },
+    {
+      "experiment_id": "25601d0c-d9bf-4f64-a281-e6a010d9ee45",
+      "fault": "normal",
+      "status": "completed",
+      "samples": 30,
+      "label_counts": {
+        "normal": 30
+      },
+      "fault_start": "2026-12-10T23:38:12.160531+00:00",
+      "fault_end": "2026-12-10T23:40:12.161051+00:00"
+    },
+    {
+      "experiment_id": "54af7324-8a77-4d21-b1a6-4ddc6e75a12b",
+      "fault": "normal",
+      "status": "completed",
+      "samples": 15,
+      "label_counts": {
+        "normal": 15
+      },
+      "fault_start": "2026-12-10T23:49:28.513935+00:00",
+      "fault_end": "2026-12-10T23:50:28.514444+00:00",
+      "pretrial_reset_at_utc": "2026-12-10T23:47:36.783026+00:00",
+      "pretrial_metrics": {
+        "cpu_cores": 0.00711596756224577,
+        "http_5xx_per_second": null,
+        "http_requests_per_second": 2.4727272727272727,
+        "memory_bytes": 39440384.0,
+        "pod_restarts": 0.0,
+        "request_latency_p95_seconds": 0.00475
+      }
     }
   ],
   "excluded_experiment_ids": [
-    "2d3f6a9c-2a05-45e0-9d71-1367d7030237",
-    "0449f806-94a2-4f1c-a9dc-43babde8b46b"
+    "0449f806-94a2-4f1c-a9dc-43babde8b46b",
+    "2d3f6a9c-2a05-45e0-9d71-1367d7030237"
   ],
   "notes": [
-    "One completed trial per fault type; treat as demonstration data, not statistically representative.",
-    "The failed memory-pressure attempt is excluded from telemetry.csv and retained only in ignored raw local ground truth.",
-    "HTTP 5xx is a controlled application-error injection used as a negative-control candidate; label windows reflect measured impact and collector rules.",
-    "Dataset is separate from public AIOpsArena and GAIA source data."
+    "Only completed runs are included; failed or incomplete collection attempts are excluded.",
+    "One run is one experimental group. These data do not establish production performance.",
+    "Fault-impact labels can continue after injection ends until the collector observes recovery.",
+    "Trials were run sequentially without a mandatory workload reset between every run; residual state may carry over. Group holdout prevents same-run leakage but not cross-run carryover."
   ]
 }

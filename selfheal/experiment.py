@@ -124,7 +124,11 @@ def run_experiment(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fault", choices=["pod-crash", "memory-pressure", "memory-leak", "http-5xx"], required=True)
+    parser.add_argument(
+        "--fault",
+        choices=["normal", "pod-crash", "memory-pressure", "memory-leak", "http-5xx", "traffic-spike"],
+        required=True,
+    )
     parser.add_argument("--duration", type=int, default=45)
     parser.add_argument("--baseline-seconds", type=int, default=120)
     parser.add_argument("--recovery-seconds", type=int, default=180)

@@ -5,7 +5,7 @@ Last updated 2026-12-11. Group B07. Presentation with a live demo on Saturday 20
 ## Where the code is
 
 - Repository: `https://github.com/Parthita/self-healing-cloud-infrastructure`. Continue there; do not create a duplicate.
-- Release rollback, web console, organisation policy, forecast, fault scenarios, and trial-report changes were merged through PR #1; GitHub `main` is at merge commit `18974c5`. This checkout is on `feature/release-rollback-demo` at that same commit. The local `main` ref is stale.
+- Release rollback, web console, organisation policy, forecast, fault scenarios, and trial-report changes were merged through PR #1; GitHub `main` is at merge commit `18974c5`. The shareable `feature/release-rollback-demo` branch contains the expanded local dataset and latest handoff. Continue from that branch; the local `main` ref is stale.
 - The original handoff recorded 72 tests passing on the contributor machine. Ruff passes in this Fedora workspace. A local pytest rerun collected 72 tests and passed through `test_org_policy`; it then stalled on the API policy-write TestClient request, so the complete 72-test suite is not currently confirmed here. Recheck on the presentation machine.
 
 ## What works now
@@ -43,19 +43,21 @@ These are one-off smoke measurements, not repeated experiments. Their per-trial 
 
 ### New local dataset run (2026-12-10)
 
-Four bounded trials were collected from the local kind cluster at about five-second intervals. The shareable bundle is `datasets/local-kubernetes/dec11-live-trials/`.
+Nineteen bounded runs were collected from the local kind cluster at about five-second intervals: three runs in each of five fault scenarios and four no-injection controls. The shareable bundle is `datasets/local-kubernetes/dec11-live-trials/`.
 
-| Fault | Rows | Fault-labeled rows |
-|---|---:|---:|
-| Memory leak | 17 | 10 |
-| HTTP 5xx | 17 | 13 |
-| Memory pressure | 13 | 5 |
-| Pod crash | 11 | 3 |
-| **Total** | **58** | **31** |
+| Scenario | Runs | Rows | Label counts |
+|---|---:|---:|---:|
+| No-injection control | 4 | 105 | 105 normal |
+| Memory leak | 3 | 35 | 16 fault |
+| HTTP 5xx | 3 | 35 | 23 fault |
+| Memory pressure | 3 | 31 | 11 fault |
+| Pod crash | 3 | 29 | 11 fault |
+| Traffic spike | 3 | 27 | 9 fault |
+| **Total** | **19** | **262** | **192 normal, 70 fault** |
 
-An earlier memory-pressure attempt failed because the demo port-forward was unavailable; its unlabeled rows were excluded. A later bounded rerun completed. The completed memory-leak cycle has a committed sanitized audit excerpt: at 252,383,232 bytes, the LLM proposed restart, the independent review agreed, policy allowed it, Kubernetes executed it, and verification returned healthy. See `pipeline-evidence.json` in the dataset bundle.
+An earlier memory-pressure attempt failed because the demo port-forward was unavailable; its unlabeled rows were excluded. A later bounded rerun completed. The latest control was collected after `selfheal.release --reset`, a 75-second settle, and a measured 39.4 MB starting memory; that pretrial state is recorded in ground truth. Earlier runs were sequential without a mandatory reset each time, so cross-run state may carry over. The completed memory-leak cycle has a committed sanitized audit excerpt: at 252,383,232 bytes, the LLM proposed restart, the independent review agreed, policy allowed it, Kubernetes executed it, and verification returned healthy. See `pipeline-evidence.json` in the dataset bundle.
 
-Isolation Forest and Random Forest were fit separately to the four-run local set with a grouped holdout (three runs train, one test). Isolation Forest precision and recall were both zero at the selected threshold. The three-sample failure predictor measured 0.54 precision, 1.00 recall, and 1.00 false-positive rate (about 715 false alarms/hour). This is weak evidence from only four single trials; the models are not wired into live recovery. The current live controller still uses deterministic thresholds and a linear memory trend before LLM diagnosis and policy.
+Three local ML baselines were fit on 14 run IDs and evaluated on five held-out IDs (87 samples). Logistic anomaly detection measured 0.545 precision, 0.462 recall, and 0.068 false-positive rate; Isolation Forest measured 0 precision/recall and 0.162 false-positive rate; the Random Forest 15-second failure predictor measured 0.273 precision, 0.188 recall, and 0.113 false-positive rate. Results are weak and unstable on one split, especially given possible cross-run carryover. The models are not wired into live recovery; the current live controller still uses deterministic thresholds and a linear memory trend before LLM diagnosis and policy.
 
 An approval-gated restart was also run end to end: policy held it, a token-authenticated approval released it, and the service was verified healthy.
 
@@ -65,7 +67,7 @@ An approval-gated restart was also run end to end: policy held it, a token-authe
 - **Save policy** on the new console (the API call behind it is tested).
 - `scripts\start-demo.ps1` after a reboot (tested only with everything already running).
 - A full reactive-baseline trial on the cluster.
-- Repeated matched runs and a multi-trial statistical report.
+- Matched reactive/self-healing runs with the same fault and workload.
 
 ## Start the demo (Windows)
 
@@ -118,13 +120,13 @@ Restart the API and monitor after changing `.env`. Policy changes made in the co
 1. Rehearse bad-release upload → detection → policy → rollback → independent verification. Record a screen video.
 2. Exercise the console policy-save and upload flows and `scripts/start-demo.ps1` after a clean restart; those paths are marked untried above.
 3. Run a small matched reactive/self-healing experiment using the same fault/workload and save telemetry, ground truth, audit, and `selfheal.trial_report` output together.
-4. Collect repeated and matched reactive/self-healing local trials before treating the four-run dataset or its ML scores as reliable. The current live controller still uses thresholds and a straight-line memory trend; neither the public nor local fitted model drives recovery.
+4. Collect more repeated and matched reactive/self-healing local trials before treating the 18-run dataset or its ML scores as reliable. The current live controller still uses thresholds and a straight-line memory trend; neither the public nor local fitted model drives recovery.
 5. Keep Loki, OpenTelemetry, node faults, RAG, and more complex ML outside the five-hour demo closeout unless the core demo and report are already verified.
 
 ## Data and research
 
-- Published project-owned datasets: `datasets/local-kubernetes/memory-leak-smoke/` (22 samples from one memory-leak run) and `datasets/local-kubernetes/dec11-live-trials/` (58 samples across four fault types, one trial each). The latter includes ground truth, grouped model evaluation, a manifest, and sanitized end-to-end audit evidence. It is still too small for statistical claims.
-- In ignored local `data/`, `telemetry-local.csv` has one failed attempt plus one completed memory-leak attempt; it is not a broad multi-scenario dataset.
+- Published project-owned datasets: `datasets/local-kubernetes/memory-leak-smoke/` (22 samples from one memory-leak run) and `datasets/local-kubernetes/dec11-live-trials/` (262 samples across 19 runs, five fault scenarios, and four no-injection controls). The latter includes ground truth, grouped model evaluation, a manifest, and sanitized end-to-end audit evidence. Together they contain 284 measured local rows, still a controlled prototype dataset rather than industry-scale data.
+- Raw experiment files under ignored local `data/` include failed attempts; the package script filters them out using completed ground-truth status.
 - Fault labels now run from injection until the service is healthy for three samples, or to the end of the trial.
 - Public benchmark data: ignored local processed files contain 2,241 AIOpsArena rows and 2,833,638 GAIA point-anomaly rows. The sources and their rights caveats, fit/evaluation commands, and reports are in [docs/datasets.md](docs/datasets.md) and [docs/experiments.md](docs/experiments.md). Do not commit those large public files.
 - Raw benchmark downloads are not committed: AIOpsArena states no license and GAIA's license statements conflict.

@@ -1,0 +1,59 @@
+{
+  "input": "datasets/local-kubernetes/dec11-live-trials/telemetry.csv",
+  "rows": 58,
+  "experiments": 4,
+  "split_mode": "group_holdout",
+  "split_seed": 42,
+  "test_fraction": 0.25,
+  "sampling_interval_seconds": 5.037567,
+  "features": [
+    "cpu_cores",
+    "memory_bytes",
+    "pod_restarts",
+    "http_requests_per_second",
+    "http_5xx_per_second",
+    "request_latency_p95_seconds"
+  ],
+  "split": {
+    "train_group_count": 3,
+    "test_group_count": 1,
+    "train_group_ids_sha256": "0347536592fada83d26e1d68b2db5596e9bff78c0bce019d17d925f89f686dfe",
+    "test_group_ids_sha256": "db5bccbf65909bcb1f0b3e8371efd1aed68b6ef6bcae3557a6a1a8f7577392ea",
+    "train_rows": 45,
+    "test_rows": 13
+  },
+  "anomaly_detection": {
+    "scaled_logistic_baseline": {
+      "status": "measured",
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "pr_auc": 0.6166666666666667,
+      "false_positive_rate": 0.0,
+      "false_alarms_per_hour": 0.0
+    },
+    "isolation_forest": {
+      "status": "measured",
+      "threshold_quantile": 0.95,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "pr_auc": 0.2826662226662227,
+      "false_positive_rate": 0.0,
+      "false_alarms_per_hour": 0.0
+    }
+  },
+  "failure_prediction": {
+    "status": "measured",
+    "precision": 0.5384615384615384,
+    "recall": 1.0,
+    "f1": 0.7,
+    "pr_auc": 0.37757242757242754,
+    "false_positive_rate": 1.0,
+    "false_alarms_per_hour": 714.6306937456117
+  },
+  "limitations": [
+    "Independent source series are held out by experiment ID.",
+    "Detection time and recovery time require wall-clock event and action timestamps and are not inferred from labels."
+  ]
+}

@@ -34,6 +34,6 @@
 - LLM has no Kubernetes credentials and no tool access.
 - Policy engine validates action, target, confidence, cooldown, and resource ceilings.
 - Executor defaults to dry-run and has a second target allowlist.
-- Rollback remains disabled until a known-good revision is explicitly identified.
+- Rollback is permitted only for a recent release when a known-good demo image is explicitly recorded; the organisation policy can require approval or block it.
 - Verification is independent of the executor's API response.
 - Every stage writes an audit event with a timestamp and correlation/experiment ID.

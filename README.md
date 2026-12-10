@@ -18,7 +18,7 @@ flowchart LR
   H --> F
 ```
 
-The API and Streamlit dashboard run on the host. The API reads Prometheus and the local Kubernetes context. When configured, an OpenAI-compatible LLM receives a bounded incident packet and returns a typed proposal; deterministic rules are used when LLM mode is disabled or unavailable. The executor uses the Kubernetes Python client and can only patch the allowlisted demo Deployment. The LLM never receives Kubernetes credentials or execution tools.
+The API and browser-based operations console run on the host. The API reads Prometheus and the local Kubernetes context. Live detection uses telemetry thresholds, pod-log patterns, and a straight-line memory trend forecast; that forecast is not trained ML. Offline Isolation Forest and Random Forest benchmark artifacts exist, but the Random Forest is disabled live because its AIOpsArena feature schema does not match local Prometheus metrics. When configured, an OpenAI-compatible LLM receives a bounded incident packet and returns a typed proposal; deterministic rules are used when LLM mode is disabled or unavailable. The executor uses the Kubernetes Python client and can only act on the allowlisted demo Deployment, including conditional rollback to a recorded known-good image. The LLM never receives Kubernetes credentials or execution tools.
 
 ### LLM RCA walkthrough (no cluster required)
 
@@ -80,7 +80,7 @@ python -m selfheal.faults memory-leak --duration 45
 
 The monitor detects memory at 85% of the container limit. Its evidence-based diagnosis proposes a rollout restart. The policy requires confidence ≥0.75, permits only target demo-app in the default namespace, enforces a four-replica ceiling and a persisted 120-second cooldown, and the executor checks the target a second time. Any scaling action can only increase replicas, and the executor reads the current replica count before applying it. The dashboard displays the incident, evidence, decision, action and verification result. Low-confidence proposals appear as pending approvals and require a dashboard approval.
 
-After reviewing the local-only endpoint and policy, set `DRY_RUN=false` in `.env` and restart the API/monitor to permit the actual Kubernetes patch. The policy does not allow shell actions, arbitrary resource targets or rollback. Verification waits for successful request traffic, reduced 5xx rate and/or lower memory; a Kubernetes API success alone is not considered recovery. The memory leak is capped below the pod limit to leave the monitor time to act.
+After reviewing the local-only endpoint and policy, set `DRY_RUN=false` in `.env` and restart the API/monitor to permit the actual Kubernetes patch. Shell actions and arbitrary targets are never allowed. Release rollback is available only when a recent deployment and known-good image are recorded; policy can require approval or block it. Verification waits for successful request traffic, reduced 5xx rate and/or lower memory; a Kubernetes API success alone is not considered recovery. The memory leak is capped below the pod limit to leave the monitor time to act.
 
 Other bounded fault scenarios are `pod-crash`, `memory-pressure`, and `http-5xx`. HTTP 5xx alone deliberately produces a no-action diagnosis because a restart is not justified by that evidence.
 

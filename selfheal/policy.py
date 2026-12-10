@@ -1,9 +1,12 @@
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from .config import MIN_CONFIDENCE, MAX_REPLICAS, COOLDOWN_SECONDS
+from typing import ClassVar
+
+from .config import COOLDOWN_SECONDS, MAX_REPLICAS, MIN_CONFIDENCE
 from .rca import RecoveryProposal
+
 
 @dataclass
 class PolicyDecision:
@@ -12,7 +15,7 @@ class PolicyDecision:
     reason: str
 
 class PolicyEngine:
-    ALLOWED_ACTIONS = {"restart", "scale", "rollback", "none"}
+    ALLOWED_ACTIONS: ClassVar[set[str]] = {"restart", "scale", "rollback", "none"}
 
     def __init__(self, min_confidence=MIN_CONFIDENCE, max_replicas=MAX_REPLICAS, cooldown_seconds=COOLDOWN_SECONDS, state_path="data/policy_state.json"):
         self.min_confidence = max(0.75, min_confidence)
@@ -44,7 +47,7 @@ class PolicyEngine:
             if current_replicas >= self.max_replicas or proposal.replicas > self.max_replicas:
                 return PolicyDecision(False, False, "Replica ceiling reached")
         previous = self.last_action_at.get(proposal.target)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if previous and (now - previous).total_seconds() < self.cooldown_seconds:
             return PolicyDecision(False, False, "Cooldown active")
         if proposal.action == "rollback":
@@ -56,7 +59,7 @@ class PolicyEngine:
         return PolicyDecision(True, False, "Policy checks passed")
 
     def mark_executed(self, target: str):
-        self.last_action_at[target] = datetime.now(timezone.utc)
+        self.last_action_at[target] = datetime.now(UTC)
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.state_path.with_suffix(self.state_path.suffix + ".tmp")
         temporary.write_text(json.dumps({key: value.isoformat() for key, value in self.last_action_at.items()}, indent=2) + "\n", encoding="utf-8")

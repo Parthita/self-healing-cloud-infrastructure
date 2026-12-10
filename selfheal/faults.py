@@ -3,31 +3,38 @@ import json
 import subprocess
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .config import GROUND_TRUTH_PATH
 
+
 def kubectl(*args):
     return subprocess.run(["kubectl", *args], check=True, text=True, capture_output=True)
 
-def log_experiment(fault: str, duration: int, experiment_id: str):
-    path = Path(GROUND_TRUTH_PATH)
+def log_experiment(fault: str, duration: int, experiment_id: str, ground_truth_path: str):
+    path = Path(ground_truth_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     record = {
         "experiment_id": experiment_id,
         "fault_label": fault,
-        "start_time": datetime.now(timezone.utc).isoformat(),
+        "start_time": datetime.now(UTC).isoformat(),
         "planned_duration_seconds": duration,
         "status": "running",
     }
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")
 
-def run(fault: str, duration: int):
-    experiment_id = str(uuid.uuid4())
-    log_experiment(fault, duration, experiment_id)
+def run(
+    fault: str,
+    duration: int,
+    experiment_id: str | None = None,
+    ground_truth_path: str = GROUND_TRUTH_PATH,
+):
+    experiment_id = experiment_id or str(uuid.uuid4())
+    log_experiment(fault, duration, experiment_id, ground_truth_path)
     print(f"experiment_id={experiment_id} fault={fault}")
+    status = "completed"
     try:
         if fault == "pod-crash":
             deadline = time.monotonic() + duration
@@ -58,13 +65,18 @@ def run(fault: str, duration: int):
                 time.sleep(0.2)
         else:
             raise ValueError(f"Unsupported fault: {fault}")
+    except Exception:
+        status = "failed"
+        raise
     finally:
-        with Path(GROUND_TRUTH_PATH).open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"experiment_id": experiment_id, "end_time": datetime.now(timezone.utc).isoformat(), "status": "completed"}) + "\n")
+        with Path(ground_truth_path).open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"experiment_id": experiment_id, "end_time": datetime.now(UTC).isoformat(), "status": status}) + "\n")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("fault", choices=["pod-crash", "memory-pressure", "memory-leak", "http-5xx"])
     parser.add_argument("--duration", type=int, default=60)
+    parser.add_argument("--experiment-id")
+    parser.add_argument("--ground-truth", default=GROUND_TRUTH_PATH)
     args = parser.parse_args()
-    run(args.fault, args.duration)
+    run(args.fault, args.duration, args.experiment_id, args.ground_truth)

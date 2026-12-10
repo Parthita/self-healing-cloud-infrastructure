@@ -34,9 +34,15 @@ The small measured JSON summary is committed at reports/aiopsarena-case1.json. D
 
 ## Local Kubernetes experiments
 
-The repository provides pod deletion, transient memory pressure, a bounded retained-memory leak, and HTTP 5xx injection. Ground truth logs planned/actual start and end times with experiment IDs. The deployment uses one demo replica, a 256 MiB memory cap, bounded 176 MiB leak endpoint, and probes. A rollout restart should release that process memory; a verifier checks independent Prometheus traffic, error rate and memory afterward.
+The repository provides pod deletion, transient memory pressure, a bounded retained-memory leak, and HTTP 5xx injection. The `selfheal.experiment` runner collects baseline/fault/recovery telemetry under a unique trial ID and labels samples only from the recorded fault start/end timestamps. Ground truth and raw telemetry remain local and are ignored by Git. The deployment uses one demo replica, a 256 MiB memory cap, bounded 208 MiB leak endpoint, and probes. A rollout restart should release that process memory; a verifier checks independent Prometheus traffic, error rate and memory afterward.
 
-No local Kubernetes experiment or recovery metric is claimed from this workspace: Docker, kind, kubectl and Helm were absent. Run the README demo on a machine with these tools and retain its ground_truth.jsonl and audit.jsonl before reporting detection/recovery time or success rate.
+### Measured smoke trial (2026-12-10)
+
+The local kind cluster and `kube-prometheus-stack` were started on the development host. One short memory-leak trial (`experiment_id=1d7953d6-1783-4d59-89dc-dc036a0bc9f7`) collected 22 samples at roughly five-second cadence: 18 normal and 4 labeled `memory-leak`. The bounded injector returned HTTP 429 after about 16 seconds, before its planned 45-second duration. Prometheus working-set memory ranged from 38,883,328 bytes to 240,947,200 bytes.
+
+With the default 85% alert threshold, the monitor recorded the memory anomaly and an evidence-backed `restart` proposal (confidence 0.82). The deterministic policy allowed the action. A live restart was executed (`incident_id=a8a63785-f609-427f-aa2c-cc50efd747aa`), replacing the pod and reducing memory from 241,213,440 bytes to 39,387,136 bytes. Successful 2xx traffic was 0.509 requests/second and the 5xx rate was zero. The first verifier attempt reported unresolved because the absent 5xx time series was treated as missing; after fixing that behavior, the correlated `verification_retry` audit event recorded `healthy`.
+
+This is a single operational smoke trial. Four fault samples do not support model training/evaluation, repeated-trial statistics, MTTD/MTTR claims, or comparison with a reactive baseline. This run used deterministic RCA because no LLM provider key was configured. The provider-backed LLM path is implemented and separately mocked in tests, but a live provider response remains unverified.
 
 ## GAIA Companion metric detection
 

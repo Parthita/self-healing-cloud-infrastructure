@@ -1,12 +1,42 @@
-from .config import NAMESPACE, TARGET_DEPLOYMENT, DRY_RUN, KUBE_CONTEXT, MAX_REPLICAS
+from datetime import UTC
+
+from .config import DRY_RUN, KUBE_CONTEXT, MAX_REPLICAS, NAMESPACE, TARGET_DEPLOYMENT
+
 
 def apps_api():
     from kubernetes import client, config
     try:
         config.load_kube_config(context=KUBE_CONTEXT)
-    except Exception:
+    except config.ConfigException:
         config.load_incluster_config()
     return client.AppsV1Api()
+
+
+def recent_logs(limit: int = 20) -> list[str]:
+    """Read a small, bounded log tail from the allowlisted demo-app pods."""
+    from kubernetes import client, config
+    from kubernetes.client.exceptions import ApiException
+    try:
+        try:
+            config.load_kube_config(context=KUBE_CONTEXT)
+        except config.ConfigException:
+            config.load_incluster_config()
+        core = client.CoreV1Api()
+        pods = core.list_namespaced_pod(NAMESPACE, label_selector="app=demo-app", limit=4).items
+        lines: list[str] = []
+        for pod in pods:
+            if not pod.metadata or not pod.metadata.name:
+                continue
+            text = core.read_namespaced_pod_log(
+                pod.metadata.name, NAMESPACE, container="app", tail_lines=max(1, min(limit, 20)),
+                timestamps=True,
+            )
+            lines.extend(line for line in text.splitlines() if line.strip())
+        return lines[-max(1, min(limit, 20)):]
+    except (ApiException, config.ConfigException, OSError, ValueError):
+        # Logs are supporting evidence; lack of RBAC or a local cluster must not
+        # prevent metrics-based diagnosis and policy evaluation.
+        return []
 
 def execute(action: str, target: str = TARGET_DEPLOYMENT, replicas: int = 2):
     if target != TARGET_DEPLOYMENT or target != "demo-app" or NAMESPACE != "default":
@@ -19,8 +49,8 @@ def execute(action: str, target: str = TARGET_DEPLOYMENT, replicas: int = 2):
         return {"dry_run": True, "action": action, "target": target, "namespace": NAMESPACE}
     api = apps_api()
     if action == "restart":
-        from datetime import datetime, timezone
-        body = {"spec": {"template": {"metadata": {"annotations": {"selfheal/restartedAt": datetime.now(timezone.utc).isoformat()}}}}}
+        from datetime import datetime
+        body = {"spec": {"template": {"metadata": {"annotations": {"selfheal/restartedAt": datetime.now(UTC).isoformat()}}}}}
         api.patch_namespaced_deployment(target, NAMESPACE, body)
     elif action == "scale":
         deployment = api.read_namespaced_deployment(target, NAMESPACE)

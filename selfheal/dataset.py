@@ -18,7 +18,7 @@ def label_future_failures(
     fault = frame["fault_label"].fillna("normal").ne("normal").astype("int8")
     groups = frame[group_column].fillna("single-run") if group_column in frame else pd.Series("single-run", index=frame.index)
     target = pd.Series(0, index=frame.index, dtype="int8")
-    for _, indexes in groups.groupby(groups, sort=False).groups.items():
+    for indexes in groups.groupby(groups, sort=False).groups.values():
         future = pd.concat([fault.loc[indexes].shift(-step) for step in range(1, horizon_samples + 1)], axis=1)
         target.loc[indexes] = future.max(axis=1).fillna(0).astype("int8")
     return target
@@ -66,9 +66,8 @@ def prepare_aiopsarena_case(archive_path: str, output_path: str, case_prefix: st
     """
     import json
     import zipfile
-    from pathlib import Path
-
     from io import TextIOWrapper
+    from pathlib import Path
 
     archive = zipfile.ZipFile(archive_path)
     truth_path = f"{case_prefix}/groundtruth/groundtruth.json"
@@ -121,8 +120,8 @@ def prepare_gaia_metric_detection(archive_path: str, output_path: str, max_serie
     """
     import zipfile
     from collections import Counter
-    from pathlib import Path
     from io import TextIOWrapper
+    from pathlib import Path
 
     archive = zipfile.ZipFile(archive_path)
     members = sorted(name for name in archive.namelist() if name.lower().endswith(".csv"))

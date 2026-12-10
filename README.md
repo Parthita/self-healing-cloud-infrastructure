@@ -2,7 +2,7 @@
 
 A laptop-sized research project implementing an auditable Observe → Detect → Predict → Diagnose → Govern → Execute → Verify loop for a Kubernetes demo service.
 
-The repository contains a local demo service, Prometheus integration, a bounded memory leak fault, policy-gated Kubernetes actions, an approval API and dashboard, and a reproducible benchmark workflow. Default execution is dry-run. No LLM or model receives Kubernetes credentials.
+The repository contains a local demo service, Prometheus integration, bounded fault injection, optional LLM-based structured RCA, deterministic policy-gated Kubernetes actions, an approval API and dashboard, and a reproducible benchmark workflow. Default execution is dry-run. No LLM or model receives Kubernetes credentials.
 
 ## Architecture
 
@@ -18,15 +18,21 @@ flowchart LR
   H --> F
 ```
 
-The API and Streamlit dashboard run on the host. The API reads Prometheus and the local Kubernetes context. The executor uses the Kubernetes Python client and can only patch the allowlisted demo Deployment. The diagnosis is deterministic and evidence-based; an LLM adapter can be added later without giving it tools or credentials.
+The API and Streamlit dashboard run on the host. The API reads Prometheus and the local Kubernetes context. When configured, an OpenAI-compatible LLM receives a bounded incident packet and returns a typed proposal; deterministic rules are used when LLM mode is disabled or unavailable. The executor uses the Kubernetes Python client and can only patch the allowlisted demo Deployment. The LLM never receives Kubernetes credentials or execution tools.
+
+### LLM RCA walkthrough (no cluster required)
+
+Copy `.env.example` to `.env`. To use a real model, set `LLM_ENABLED=true` and `LLM_API_KEY`. The default endpoint uses OpenRouter's OpenAI-compatible free-model route; override `LLM_BASE_URL` / `LLM_MODEL` for another provider. Open `http://127.0.0.1:8080/docs` and call `POST /demo/diagnose`. It submits a fixed, explicitly synthetic memory-pressure incident to RCA and policy and writes the decision to the audit log. The endpoint does not execute a recovery. Without an API key, it demonstrates the deterministic offline fallback and labels its source as `rules`. The free route is dynamic and provider availability can vary.
 
 ## Requirements
 
-- Docker, kind, kubectl, and Helm
+- Docker or Podman, kind, kubectl, and Helm
 - Python 3.11+
 - 8 GB free RAM recommended for the cluster + observability stack
 - 2 GB free disk for the selected AIOpsArena case and processing; GAIA subsets may need more
 - No GPU is needed for the classical models
+
+On Fedora, Podman is a supported rootless alternative to Docker. Install the system packages with `sudo dnf install podman kind helm`, then install the checksum-verified Kubernetes client into the ignored `.tools/bin` directory with `./scripts/install-kubectl.sh`. Use `CONTAINER_PROVIDER=podman` for both scripts if kind does not auto-detect the runtime. The demo image script builds and loads the image into the selected kind cluster. The scripts add `.tools/bin` to their own `PATH` automatically.
 
 ## Quick start: local Kubernetes
 
@@ -35,16 +41,17 @@ From the repository root:
 ```bash
 ./scripts/create-cluster.sh
 ./scripts/install-observability.sh
-docker build -t selfheal-demo:0.1 ./demo-app
-kind load docker-image selfheal-demo:0.1 --name selfheal
+./scripts/build-demo-image.sh
 kubectl apply -f deploy/demo-app.yaml
 kubectl apply -f deploy/servicemonitor.yaml
 
 python -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+uv sync --frozen --extra dev
 cp .env.example .env
 ```
+
+If `uv` is not installed, the equivalent unlocked install is `pip install -e ".[dev]"` inside the activated virtual environment.
 
 Port-forward Prometheus and the service in separate terminals:
 
@@ -71,11 +78,39 @@ The demo has one replica and a 256 MiB memory limit. With the service port-forwa
 python -m selfheal.faults memory-leak --duration 45
 ```
 
-The monitor detects memory at 90% of the container limit. Its evidence-based diagnosis proposes a rollout restart. The policy requires confidence ≥0.75, permits only target demo-app in the default namespace, enforces a four-replica ceiling and a persisted 120-second cooldown, and the executor checks the target a second time. Any scaling action can only increase replicas, and the executor reads the current replica count before applying it. The dashboard displays the incident, evidence, decision, action and verification result. Low-confidence proposals appear as pending approvals and require a dashboard approval.
+The monitor detects memory at 85% of the container limit. Its evidence-based diagnosis proposes a rollout restart. The policy requires confidence ≥0.75, permits only target demo-app in the default namespace, enforces a four-replica ceiling and a persisted 120-second cooldown, and the executor checks the target a second time. Any scaling action can only increase replicas, and the executor reads the current replica count before applying it. The dashboard displays the incident, evidence, decision, action and verification result. Low-confidence proposals appear as pending approvals and require a dashboard approval.
 
 After reviewing the local-only endpoint and policy, set `DRY_RUN=false` in `.env` and restart the API/monitor to permit the actual Kubernetes patch. The policy does not allow shell actions, arbitrary resource targets or rollback. Verification waits for successful request traffic, reduced 5xx rate and/or lower memory; a Kubernetes API success alone is not considered recovery. The memory leak is capped below the pod limit to leave the monitor time to act.
 
 Other bounded fault scenarios are `pod-crash`, `memory-pressure`, and `http-5xx`. HTTP 5xx alone deliberately produces a no-action diagnosis because a restart is not justified by that evidence.
+
+### Collect labeled data from our own Kubernetes experiments
+
+Keep the API, monitor and both port-forwards running. The runner collects baseline, injected-fault and post-fault telemetry under one unique experiment ID. It labels only samples whose timestamps fall inside the start/end interval recorded by the fault injector; it does not create synthetic metric values or infer labels from model predictions.
+
+Start with a dry-run smoke trial:
+
+```bash
+export PATH="$PWD/.tools/bin:$PATH"
+source .venv/bin/activate
+python -m selfheal.experiment --fault memory-leak --baseline-seconds 120 --duration 45 --recovery-seconds 180 --interval-seconds 5 --output data/telemetry-local.csv
+```
+
+The run takes about six minutes. Inspect `data/ground_truth.jsonl`, `data/telemetry-local.csv`, and `data/audit.jsonl`. The first dry-run verifies that the fault is detected and a permitted action is proposed without modifying Kubernetes. After reviewing that behavior, set `DRY_RUN=false`, restart the API and monitor, and repeat the trial to measure actual restart and independent recovery verification. Keep the policy limits enabled.
+
+Collect at least five independent trials per scenario, each with its own generated experiment ID. Use `memory-leak` for the restart recovery path, `pod-crash` and `memory-pressure` as additional infrastructure faults, and `http-5xx` as a useful no-recovery control. Keep public benchmark results separate from these local trials. Evaluate the local CSV with the group-aware split so samples from one trial cannot appear in both training and test sets:
+
+```bash
+python -m selfheal.evaluation --input data/telemetry-local.csv --output reports/local-kubernetes.json --horizon-samples 36
+```
+
+At a measured five-second sampling cadence, 36 samples is approximately a three-minute prediction horizon. Use the cadence reported from the collected timestamps when interpreting this horizon. Only report recovery time and success after the live trials have actually run and the verifier records their outcomes.
+
+### Live backend smoke result (2026-12-10)
+
+One local kind memory-leak smoke trial collected 22 samples: 18 normal and 4 fault-labeled samples. The injector stopped after its configured memory cap returned HTTP 429, so the actual fault interval was about 16 seconds, not the planned 45 seconds. Working-set memory rose from about 39 MiB to 241 MiB. The monitor detected it at the configured 85% threshold and proposed an allowlisted restart; the policy permitted it. A live rollout restart reduced memory to about 39 MiB. Independent verification then confirmed 2xx traffic at about 0.51 requests/second and a zero 5xx rate. The first verifier attempt reported unresolved because Prometheus omitted an empty 5xx series; that was fixed, and a correlated verification retry recorded `healthy` in the audit log.
+
+This is one smoke trial, not a statistically meaningful model evaluation. The four fault samples are insufficient to train or claim a calibrated local predictor. A live synthetic OpenRouter `openrouter/free` RCA request returned a schema-valid, evidence-grounded proposal (`action=none`, confidence 0.90); policy therefore executed nothing. An initial request fell back after validation, and a retry succeeded. This verifies the integration path, not RCA accuracy. Do not report measured RCA accuracy, local ML scores, MTTD/MTTR, or a comparative baseline from this trial.
 
 ## Dataset acquisition and experiment
 
@@ -113,7 +148,7 @@ Do not treat the single-case benchmark model as calibrated for the live demo. Th
 - The measured false-alarm rates are high. These models are research baselines, not safe autonomous triggers. Recovery remains controlled by the explicit policy and confidence threshold.
 - AIOpsArena README describes a general 60-second metric cadence, while this case is actually 15 seconds; preserve cadence from each case.
 - GAIA and AIOps Challenge are not claimed as evaluated until their format-specific preparation and separate experiments are run.
-- Full multi-run Kubernetes fault injection and actual restart verification could not be run in this workspace because Docker, kind, kubectl and Helm are unavailable. The deployment and fault workflows are provided for a host with those tools.
+- The local cluster smoke path has been run once end to end, including a real policy-governed rollout restart and independent verification. Multi-run, multi-scenario evaluation and a reactive baseline remain to be collected. Loki/OpenTelemetry, bad deployment, node faults, and a live LLM-provider call are not part of this verified run.
 
 ## Tests
 

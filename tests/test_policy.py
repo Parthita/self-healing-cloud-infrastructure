@@ -1,6 +1,7 @@
 from selfheal.policy import PolicyEngine
 from selfheal.rca import RecoveryProposal
 
+
 def proposal(confidence=0.9, action="restart", target="demo-app"):
     return RecoveryProposal(
         cause="test", evidence=["test signal"], confidence=confidence,

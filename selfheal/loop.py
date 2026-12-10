@@ -3,22 +3,29 @@ from __future__ import annotations
 
 import argparse
 import json
-import joblib
-import pandas as pd
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
+
+import joblib
+import pandas as pd
 
 from .audit import record
 from .collector import QUERIES, query_prometheus
-from .config import AUDIT_PATH, MEMORY_LIMIT_BYTES, CPU_LIMIT_CORES, DRY_RUN
-from .executor import execute
+from .config import (
+    AUDIT_PATH,
+    CPU_LIMIT_CORES,
+    DRY_RUN,
+    MEMORY_ALERT_RATIO,
+    MEMORY_LIMIT_BYTES,
+)
+from .coordination import control_lock
+from .executor import execute, recent_logs
+from .features import build_features
 from .policy import PolicyEngine
 from .rca import RecoveryProposal, diagnose
 from .verify import verify_recovery
-from .features import build_features
-from .coordination import control_lock
 
 PENDING_PATH = "data/pending_approvals.json"
 MEMORY_LIMIT = MEMORY_LIMIT_BYTES
@@ -27,7 +34,9 @@ POLICY = PolicyEngine()
 
 def observe() -> dict:
     values = {name: query_prometheus(query) for name, query in QUERIES.items()}
-    required = ["cpu_cores", "memory_bytes", "http_5xx_per_second"]
+    # An empty 5xx series means no errors have been observed yet, not a scrape
+    # failure. CPU and memory are the minimum signals needed for this demo.
+    required = ["cpu_cores", "memory_bytes"]
     if any(values.get(name) is None for name in required):
         raise RuntimeError("Prometheus is missing required demo-app telemetry; check scrape target and wait for samples")
     return {k: (0.0 if v is None else float(v)) for k, v in values.items()}
@@ -42,7 +51,7 @@ def forecast(metrics: dict) -> float | None:
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     if any(column not in metrics for column in schema.get("metric_columns", [])):
         return None
-    row = {**metrics, "timestamp": datetime.now(timezone.utc).isoformat()}
+    row = {**metrics, "timestamp": datetime.now(UTC).isoformat()}
     history = pd.read_csv(history_path) if history_path.exists() else pd.DataFrame()
     history = pd.concat([history, pd.DataFrame([row])], ignore_index=True).tail(schema.get("window", 12))
     history_path.parent.mkdir(parents=True, exist_ok=True)
@@ -57,8 +66,8 @@ def anomaly_reasons(metrics: dict) -> list[str]:
     reasons = []
     if metrics["cpu_cores"] >= CPU_LIMIT_CORES * 0.9:
         reasons.append("CPU usage at or above 90% of the configured container CPU limit")
-    if metrics["memory_bytes"] >= MEMORY_LIMIT * 0.9:
-        reasons.append("memory usage at or above 90% of the demo container limit")
+    if metrics["memory_bytes"] >= MEMORY_LIMIT * MEMORY_ALERT_RATIO:
+        reasons.append(f"memory usage at or above {MEMORY_ALERT_RATIO:.0%} of the demo container limit")
     if metrics["pod_restarts"] > 0:
         reasons.append("one or more container restarts occurred in the last five minutes")
     if metrics["http_5xx_per_second"] >= 0.1:
@@ -72,7 +81,7 @@ def _save_pending(incident_id: str, proposal: dict, signals: dict) -> None:
     path = Path(PENDING_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = json.loads(path.read_text()) if path.exists() else {}
-    pending[incident_id] = {"proposal": proposal, "signals": signals, "created_at": datetime.now(timezone.utc).isoformat()}
+    pending[incident_id] = {"proposal": proposal, "signals": signals, "created_at": datetime.now(UTC).isoformat()}
     path.write_text(json.dumps(pending, indent=2) + "\n", encoding="utf-8")
 
 
@@ -91,13 +100,15 @@ def _run_once() -> dict:
     if not reasons:
         return {"healthy": True, "metrics": metrics, "failure_probability": failure_probability, "anomaly_reasons": []}
     incident_id = str(uuid.uuid4())
-    incident = {"incident_id": incident_id, "observed_at": datetime.now(timezone.utc).isoformat(),
-                "metrics": metrics, "memory_limit_bytes": MEMORY_LIMIT, "cpu_limit_cores": CPU_LIMIT_CORES,
+    incident = {"incident_id": incident_id, "observed_at": datetime.now(UTC).isoformat(),
+                "metrics": metrics, "memory_limit_bytes": MEMORY_LIMIT, "memory_alert_ratio": MEMORY_ALERT_RATIO,
+                "cpu_limit_cores": CPU_LIMIT_CORES,
                 "failure_probability": failure_probability,
                 "anomaly_reasons": reasons}
+    incident["logs"] = recent_logs(20)
     record("incident_detected", incident, AUDIT_PATH)
     proposal = diagnose(incident)
-    record("diagnosis", {"incident_id": incident_id, **proposal.model_dump()}, AUDIT_PATH)
+    record("diagnosis", {"incident_id": incident_id, "source": proposal.diagnosis_source, "model": proposal.model, **proposal.model_dump()}, AUDIT_PATH)
     decision = POLICY.evaluate(proposal)
     record("policy_decision", {"incident_id": incident_id, **decision.__dict__}, AUDIT_PATH)
     result = {"healthy": False, **incident, "proposal": proposal.model_dump(), "decision": decision.__dict__}
@@ -154,7 +165,7 @@ def run_forever(interval: int) -> None:
     while True:
         try:
             print(json.dumps(run_once(), default=str), flush=True)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — log a failed monitor cycle and keep the loop alive.
             record("observer_error", {"error": str(exc)}, AUDIT_PATH)
             print(json.dumps({"error": str(exc)}), flush=True)
         time.sleep(interval)

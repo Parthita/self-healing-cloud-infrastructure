@@ -1,0 +1,2 @@
+{"experiment_id": "1d7953d6-1783-4d59-89dc-dc036a0bc9f7", "fault_label": "memory-leak", "planned_duration_seconds": 45, "start_time": "2026-12-10T15:01:52.145650+00:00", "status": "running"}
+{"end_time": "2026-12-10T15:02:08.324832+00:00", "experiment_id": "1d7953d6-1783-4d59-89dc-dc036a0bc9f7", "status": "completed"}

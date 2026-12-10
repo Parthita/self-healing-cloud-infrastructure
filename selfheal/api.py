@@ -4,19 +4,42 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import requests
 from fastapi import FastAPI, HTTPException
 
 from .audit import record
 from .collector import QUERIES, query_prometheus
-from .config import AUDIT_PATH, DRY_RUN
-from .loop import approve, get_pending, run_once
+from .config import AUDIT_PATH, DRY_RUN, LLM_API_KEY, LLM_ENABLED, LLM_MODEL
+from .loop import POLICY, approve, get_pending, run_once
+from .rca import diagnose
 
 app = FastAPI(title="Self-Heal Control API", version="1.0.0")
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "dry_run": DRY_RUN}
+    return {"status": "ok", "dry_run": DRY_RUN, "llm_enabled": LLM_ENABLED, "llm_configured": bool(LLM_API_KEY), "llm_model": LLM_MODEL}
+
+
+@app.post("/demo/diagnose")
+def demo_diagnose():
+    """Run an evidence packet through RCA and policy without requiring a cluster."""
+    incident = {
+        "incident_id": "demo-memory-pressure",
+        "observed_at": "synthetic-demo-packet",
+        "metrics": {"cpu_cores": 0.18, "memory_bytes": 251658240, "pod_restarts": 0,
+                    "http_requests_per_second": 2.4, "http_5xx_per_second": 0.0,
+                    "request_latency_p95_seconds": 0.08},
+        "memory_limit_bytes": 268435456,
+        "cpu_limit_cores": 0.5,
+        "failure_probability": None,
+        "anomaly_reasons": ["memory usage is 93.75% of the 256 MiB container limit"],
+        "logs": ["demo-app: simulated allocation growth; request path remains healthy"],
+    }
+    proposal = diagnose(incident)
+    decision = POLICY.evaluate(proposal)
+    record("demo_diagnosis", {"incident": incident, "proposal": proposal.model_dump(), "policy": decision.__dict__}, AUDIT_PATH)
+    return {"incident": incident, "proposal": proposal.model_dump(), "policy": decision.__dict__, "execution": "not requested by demo endpoint"}
 
 
 @app.get("/state")
@@ -26,7 +49,7 @@ def state():
     for name, query in QUERIES.items():
         try:
             metrics[name] = query_prometheus(query)
-        except Exception as exc:
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
             metrics[name] = None
             errors[name] = str(exc)
     return {"metrics": metrics, "errors": errors, "dry_run": DRY_RUN}

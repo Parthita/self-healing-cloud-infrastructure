@@ -7,12 +7,11 @@ import hashlib
 import html
 import re
 import subprocess
-from pathlib import Path
 import zipfile
+from pathlib import Path
 from urllib.parse import urljoin
 
 import requests
-
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"

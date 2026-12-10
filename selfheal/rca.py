@@ -1,5 +1,18 @@
+import json
 from typing import Literal
+
+import requests
 from pydantic import BaseModel, Field
+
+from .config import (
+    LLM_API_KEY,
+    LLM_BASE_URL,
+    LLM_ENABLED,
+    LLM_MODEL,
+    LLM_TIMEOUT_SECONDS,
+    MEMORY_ALERT_RATIO,
+)
+
 
 class RecoveryProposal(BaseModel):
     cause: str
@@ -9,37 +22,157 @@ class RecoveryProposal(BaseModel):
     target: str
     rationale: str
     replicas: int = Field(default=2, ge=1, le=4)
+    diagnosis_source: Literal["llm", "rules"] = "rules"
+    model: str | None = None
 
-def diagnose(incident: dict) -> RecoveryProposal:
+def diagnose_with_rules(incident: dict) -> RecoveryProposal:
     """Explain measured symptoms with a bounded deterministic rule set."""
     metrics = incident.get("metrics", {})
-    if metrics.get("memory_bytes", 0) > incident.get("memory_limit_bytes", float("inf")) * 0.9:
+    if metrics.get("memory_bytes", 0) > incident.get("memory_limit_bytes", float("inf")) * incident.get("memory_alert_ratio", MEMORY_ALERT_RATIO):
         return RecoveryProposal(
             cause="Container memory is near its configured limit",
             evidence=[f"memory_bytes={metrics['memory_bytes']}", f"memory_limit_bytes={incident['memory_limit_bytes']}"],
             confidence=0.82, action="restart", target="demo-app",
-            rationale="A controlled rollout replaces the affected process; verify service health afterward.",
+            rationale="A controlled rollout replaces the affected process; verify service health afterward.", diagnosis_source="rules",
+        )
+    if metrics.get("pod_restarts", 0) >= 1 and metrics.get("http_5xx_per_second", 0) > 0.1:
+        return RecoveryProposal(
+            cause="Container restart activity coincides with elevated application errors",
+            evidence=[f"pod_restarts={metrics['pod_restarts']}", f"http_5xx_per_second={metrics['http_5xx_per_second']}"],
+            confidence=0.78, action="restart", target="demo-app",
+            rationale="Restart churn and active errors indicate an unhealthy process; policy gates the bounded rollout and verification checks recovery.",
+            diagnosis_source="rules",
         )
     if metrics.get("cpu_cores", 0) >= incident.get("cpu_limit_cores", 0.5) * 0.9:
         return RecoveryProposal(
             cause="Sustained CPU saturation near the configured container limit",
             evidence=[f"cpu_cores={metrics['cpu_cores']}", f"cpu_limit_cores={incident.get('cpu_limit_cores', 0.5)}"],
             confidence=0.65, action="none", target="demo-app",
-            rationale="CPU saturation alone does not distinguish workload demand from a runaway process; preserve evidence and inspect before changing capacity.",
+            rationale="CPU saturation alone does not distinguish workload demand from a runaway process; preserve evidence and inspect before changing capacity.", diagnosis_source="rules",
         )
     if metrics.get("http_5xx_per_second", 0) > 0.1:
         return RecoveryProposal(
             cause="Application is returning HTTP 5xx responses",
             evidence=[f"http_5xx_per_second={metrics['http_5xx_per_second']}", "Metric evidence alone cannot identify a safe restart target"],
             confidence=0.35, action="none", target="demo-app",
-            rationale="Preserve evidence and require investigation; no low-risk action is justified by this signal alone.",
+            rationale="Preserve evidence and require investigation; no low-risk action is justified by this signal alone.", diagnosis_source="rules",
         )
     return RecoveryProposal(
         cause="Insufficient evidence for a specific root cause",
         evidence=["No configured signal crossed its diagnostic threshold"],
         confidence=0.2, action="none", target="demo-app",
-        rationale="Escalate rather than guessing.",
+        rationale="Escalate rather than guessing.", diagnosis_source="rules",
     )
 
 
+def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
+    """Ask an OpenAI-compatible chat endpoint for a typed proposal, never an action."""
+    if not LLM_API_KEY:
+        raise RuntimeError("LLM is enabled but LLM_API_KEY/OPENAI_API_KEY is not configured")
+    packet = {
+        "incident_id": incident.get("incident_id"),
+        "observed_at": incident.get("observed_at"),
+        "metrics": incident.get("metrics", {}),
+        "limits": {
+            "memory_limit_bytes": incident.get("memory_limit_bytes"),
+            "memory_alert_ratio": incident.get("memory_alert_ratio", MEMORY_ALERT_RATIO),
+            "cpu_limit_cores": incident.get("cpu_limit_cores"),
+        },
+        "failure_probability": incident.get("failure_probability"),
+        "anomaly_reasons": incident.get("anomaly_reasons", []),
+        "logs": (incident.get("logs") or [])[-20:],
+    }
+    allowed_evidence = {
+        f"{key}={value}"
+        for group in (packet["metrics"], packet["limits"])
+        for key, value in group.items()
+        if value is not None
+    }
+    allowed_evidence.update(str(value) for value in packet["anomaly_reasons"])
+    allowed_evidence.update(str(value) for value in packet["logs"])
+    if packet["failure_probability"] is not None:
+        allowed_evidence.add(f"failure_probability={packet['failure_probability']}")
+    schema = {
+        "type": "object",
+        "properties": {
+            "cause": {"type": "string"},
+            "evidence": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            "action": {"type": "string", "enum": ["restart", "scale", "rollback", "none"]},
+            "target": {"type": "string", "enum": ["demo-app"]},
+            "rationale": {"type": "string"},
+            "replicas": {"type": "integer", "minimum": 1, "maximum": 4},
+        },
+        "required": ["cause", "evidence", "confidence", "action", "target", "rationale", "replicas"],
+        "additionalProperties": False,
+    }
+    request_body = {
+        "model": LLM_MODEL,
+        "temperature": 0,
+        "max_tokens": 700,
+        "response_format": {"type": "json_schema", "json_schema": {"name": "recovery_proposal", "strict": True, "schema": schema}},
+        "messages": [
+            {"role": "system", "content": (
+                "You are the root-cause analyst in a Kubernetes self-healing system. "
+                "Analyze only the supplied incident packet. Return JSON matching the schema. "
+                "Each evidence item must exactly match a supplied key=value fact, anomaly reason, or log line. "
+                "Do not invent observations or paraphrase evidence. "
+                "You may only propose an action; you cannot execute tools or commands. "
+                "Use target demo-app. Prefer action none when evidence does not justify recovery. "
+                "Use restart only for evidence of a recoverable process/container fault; "
+                "scale only for clear sustained capacity pressure."
+            )},
+            {"role": "user", "content": json.dumps(packet, separators=(",", ":"))},
+        ],
+    }
+    if "openrouter.ai" in LLM_BASE_URL:
+        # Qwen 3.8 supports strict JSON schema; disable its optional thinking mode
+        # to reserve the small free-tier output budget for the typed final answer.
+        request_body["reasoning"] = {"effort": "none"}
+    response = requests.post(
+        f"{LLM_BASE_URL}/chat/completions",
+        headers={"Authorization": f"Bearer {LLM_API_KEY}", "Content-Type": "application/json"},
+        json=request_body,
+        timeout=LLM_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    message = response.json()["choices"][0]["message"]
+    content = message.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("LLM returned no final content")
+    proposal = RecoveryProposal.model_validate_json(content)
+    # The policy/executor remain authoritative; reject proposals outside the demo target.
+    if proposal.target != "demo-app":
+        raise ValueError("LLM proposed a target outside the demo allowlist")
+    if any(item not in allowed_evidence for item in proposal.evidence):
+        raise ValueError("LLM cited evidence that is not present in the incident packet")
+    return proposal.model_copy(update={"diagnosis_source": "llm", "model": LLM_MODEL})
+
+
+def diagnose(incident: dict) -> RecoveryProposal:
+    """Use the configured LLM for diagnosis; fall back to explicit deterministic rules."""
+    if LLM_ENABLED:
+        try:
+            return _diagnose_with_llm(incident)
+        except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError) as exc:
+            fallback = diagnose_with_rules(incident)
+            return fallback.model_copy(update={"rationale": f"{fallback.rationale} LLM unavailable; deterministic fallback used ({type(exc).__name__})."})
+    return diagnose_with_rules(incident)
+
+
 mock_diagnose = diagnose
+
+
+if __name__ == "__main__":
+    sample = {
+        "incident_id": "demo-incident",
+        "observed_at": "local-demo",
+        "metrics": {"memory_bytes": 251658240, "cpu_cores": 0.21, "pod_restarts": 0, "http_5xx_per_second": 0.0},
+        "memory_limit_bytes": 268435456,
+        "memory_alert_ratio": MEMORY_ALERT_RATIO,
+        "cpu_limit_cores": 0.5,
+        "failure_probability": None,
+        "anomaly_reasons": [f"memory usage at or above {MEMORY_ALERT_RATIO:.0%} of the demo container limit"],
+        "logs": [],
+    }
+    print(diagnose(sample).model_dump_json(indent=2))

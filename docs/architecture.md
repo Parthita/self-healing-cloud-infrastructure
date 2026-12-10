@@ -7,7 +7,7 @@
 | Observe | selfheal.collector queries local Prometheus | Typed numeric metric values plus scrape errors |
 | Detect | selfheal.loop uses memory, HTTP 5xx and latency guardrails; optional model score | A signal is an alert, never proof of cause |
 | Predict | Optional trained Random Forest model with a saved feature schema | Probability for its recorded sample horizon; disabled when schemas differ |
-| Diagnose | Deterministic rules produce a validated RecoveryProposal with evidence | No shell, tools or Kubernetes client |
+| Diagnose / Plan | Optional OpenAI-compatible LLM analyzes a bounded packet of metrics, anomaly reasons and up to 20 pod log lines, returning a schema-validated RecoveryProposal; deterministic rules are the no-key/offline fallback | The LLM receives no shell, tools or Kubernetes client; it proposes only |
 | Govern | PolicyEngine checks action/target allowlist, confidence, cooldown, replica ceiling and rollback disabled state | Low confidence requests enter pending approvals |
 | Execute | Kubernetes Python API patches only the demo-app Deployment | Rechecks target/action/replica bounds; DRY_RUN defaults true |
 | Verify | Independent Prometheus window after the action | Requires evidence of service traffic and symptom improvement; timeout is unresolved |
@@ -28,8 +28,8 @@ sequenceDiagram
   participant A as Audit/dashboard
   P->>M: time series snapshot
   M->>A: observation and detection event
-  M->>D: bounded evidence packet
-  D->>G: typed proposal
+  M->>D: metrics + anomaly reasons + bounded pod log tail
+  D->>G: LLM/rule proposal validated against typed schema
   G->>A: allowed, blocked or approval-required
   G->>K: allowlisted action only
   K->>V: action result (not proof of recovery)
@@ -50,7 +50,9 @@ sequenceDiagram
 
 ## Configuration
 
-Copy .env.example to .env. Key limits are MIN_CONFIDENCE (at least 0.75), MAX_REPLICAS (at most 4), COOLDOWN_SECONDS (at least 120), MEMORY_LIMIT_BYTES (256 MiB), CPU_LIMIT_CORES (0.5), target namespace/deployment, kube context, Prometheus URL, dry-run and audit/ground-truth paths. Environment settings can make these safety limits stricter, never weaker.
+Copy .env.example to .env. Key limits are MIN_CONFIDENCE (at least 0.75), MAX_REPLICAS (at most 4), COOLDOWN_SECONDS (at least 120), MEMORY_LIMIT_BYTES (256 MiB), MEMORY_ALERT_RATIO (default 0.85 and capped at 0.90), CPU_LIMIT_CORES (0.5), target namespace/deployment, kube context, Prometheus URL, dry-run and audit/ground-truth paths. Environment settings can make these safety limits stricter, never weaker.
+
+To enable LLM RCA, set `LLM_ENABLED=true` and `LLM_API_KEY`; the defaults point to OpenRouter's free-model route (`LLM_BASE_URL=https://openrouter.ai/api/v1`, `LLM_MODEL=openrouter/free`). You can override these for another OpenAI-compatible provider/model. The service sends only the incident packet and requires structured JSON. Invalid responses or request failures are recorded as rule-based fallback proposals. The policy engine remains the only authority for recovery; low-confidence proposals require approval, and rollback remains blocked. Keep API credentials in the ignored local `.env` file, never in source control. `POST /demo/diagnose` runs a synthetic packet through RCA and policy without needing Kubernetes or executing an action; `/docs` exposes it for a quick walkthrough.
 
 ## API
 

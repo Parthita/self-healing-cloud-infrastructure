@@ -3,7 +3,13 @@ from threading import Lock
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import PlainTextResponse
-from prometheus_client import Counter, Gauge, Histogram, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
 
 app = FastAPI(title="SelfHeal Demo Service")
 REQUESTS = Counter("demo_requests_total", "Total requests", ["route", "status"])
@@ -12,7 +18,7 @@ ALLOCATED = Gauge("demo_debug_allocated_mb", "Current bounded debug allocation i
 _lock = Lock()
 _retained: list[bytearray] = []
 _leaked: list[bytearray] = []
-MAX_LEAK_MB = 176
+MAX_LEAK_MB = 208
 
 
 def resident_allocation(mb: int) -> bytearray:
@@ -72,7 +78,10 @@ def leak(mb: int = Query(default=24, ge=1, le=32)):
         allocated_mb = sum(len(item) for item in _leaked) // (1024 * 1024)
         if allocated_mb + mb > MAX_LEAK_MB:
             raise HTTPException(status_code=429, detail="bounded leak capacity reached")
-        _leaked.append(resident_allocation(mb))
+        # Check the cap before touching pages, so a rejected allocation cannot
+        # transiently exceed the container memory limit.
+        block = resident_allocation(mb)
+        _leaked.append(block)
         allocated_mb += mb
     ALLOCATED.set(allocated_mb)
     return {"retained_mb": allocated_mb, "limit_mb": MAX_LEAK_MB}

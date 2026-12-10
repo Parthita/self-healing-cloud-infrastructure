@@ -1,9 +1,9 @@
 """Cross-process lock for policy evaluation and action transactions."""
 from __future__ import annotations
 
+import os
 from contextlib import contextmanager
 from pathlib import Path
-import os
 
 
 @contextmanager

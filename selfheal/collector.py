@@ -1,12 +1,12 @@
 import argparse
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
 import requests
 
-from .config import PROMETHEUS_URL, PROMETHEUS_TIMEOUT
+from .config import PROMETHEUS_TIMEOUT, PROMETHEUS_URL
 
 # Keep query names explicit and validate them against the local Prometheus UI.
 QUERIES = {
@@ -36,16 +36,15 @@ def collect(duration: int, interval: int, label: str, experiment_id: str, output
     end = time.monotonic() + duration
     while time.monotonic() < end:
         row = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "fault_label": label,
             "experiment_id": experiment_id,
         }
         for name, query in QUERIES.items():
             try:
                 row[name] = query_prometheus(query)
-            except Exception as exc:
+            except (requests.RequestException, ValueError, KeyError, TypeError):
                 row[name] = None
-                row[f"{name}_error"] = str(exc)
         rows.append(row)
         time.sleep(interval)
     path = Path(output)

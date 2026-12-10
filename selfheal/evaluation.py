@@ -9,11 +9,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
-from sklearn.metrics import average_precision_score, f1_score, precision_score, recall_score
-from sklearn.model_selection import GroupShuffleSplit
-from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import make_pipeline
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    average_precision_score,
+    f1_score,
+    precision_score,
+    recall_score,
+)
+from sklearn.model_selection import GroupShuffleSplit
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 from .dataset import label_future_failures
 from .features import build_features, metric_columns
@@ -106,14 +111,14 @@ def evaluate(input_path: str, output_path: str, horizon_samples: int = 12, inclu
         else "One source run uses a purged chronological holdout; results are within-case only."
     )
     report = {
-        "input": str(input_path), "rows": int(len(frame)), "experiments": int(groups.nunique()),
+        "input": str(input_path), "rows": len(frame), "experiments": int(groups.nunique()),
         "split_mode": split_mode, "split_seed": 42, "test_fraction": 0.25,
         "sampling_interval_seconds": sampling_seconds,
         "features": columns, "split": {
             "train_group_count": len(train_groups), "test_group_count": len(test_groups),
             "train_group_ids_sha256": hashlib.sha256("\n".join(train_groups).encode()).hexdigest(),
             "test_group_ids_sha256": hashlib.sha256("\n".join(test_groups).encode()).hexdigest(),
-            "train_rows": int(len(train)), "test_rows": int(len(test)),
+            "train_rows": len(train), "test_rows": len(test),
         },
         "anomaly_detection": {
             "scaled_logistic_baseline": {"status": "measured", **_metrics(current.iloc[test], z_scores, 0.5, sampling_seconds)},

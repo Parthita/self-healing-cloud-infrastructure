@@ -1,3 +1,4 @@
+from selfheal import rca
 from selfheal.rca import diagnose
 
 
@@ -12,3 +13,68 @@ def test_cpu_saturation_is_diagnosed_without_unsafe_action():
     proposal = diagnose({"metrics": {"cpu_cores": 0.49}, "cpu_limit_cores": 0.5})
     assert "CPU saturation" in proposal.cause
     assert proposal.action == "none"
+
+
+def test_llm_proposal_is_schema_validated_and_cannot_change_allowlisted_target(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            import json
+            return {"choices": [{"message": {"content": json.dumps({
+                "cause": "Memory pressure",
+                "evidence": ["memory_bytes=250"],
+                "confidence": 0.9,
+                "action": "restart",
+                "target": "demo-app",
+                "rationale": "Restart the unhealthy demo process and verify recovery.",
+                "replicas": 2,
+            })}}]}
+
+    monkeypatch.setattr(rca, "LLM_ENABLED", True)
+    monkeypatch.setattr(rca, "LLM_API_KEY", "test-key")
+    monkeypatch.setattr(rca, "requests", type("Requests", (), {"post": lambda *args, **kwargs: Response()}))
+    proposal = diagnose({"metrics": {"memory_bytes": 250}, "memory_limit_bytes": 256})
+    assert proposal.diagnosis_source == "llm"
+    assert proposal.action == "restart"
+    assert proposal.target == "demo-app"
+
+
+def test_llm_failure_falls_back_to_rules_without_raising(monkeypatch):
+    monkeypatch.setattr(rca, "LLM_ENABLED", True)
+    monkeypatch.setattr(rca, "LLM_API_KEY", "test-key")
+
+    def fail(*args, **kwargs):
+        raise rca.requests.Timeout("unavailable")
+
+    monkeypatch.setattr(rca.requests, "post", fail)
+    proposal = diagnose({"metrics": {"memory_bytes": 250}, "memory_limit_bytes": 256})
+    assert proposal.diagnosis_source == "rules"
+    assert "LLM unavailable" in proposal.rationale
+
+
+def test_llm_hallucinated_evidence_is_rejected(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            import json
+            proposal = {
+                "cause": "Memory pressure",
+                "evidence": ["the pod is OOMKilled"],
+                "confidence": 0.9,
+                "action": "restart",
+                "target": "demo-app",
+                "rationale": "Restart the demo process.",
+                "replicas": 2,
+            }
+            return {"choices": [{"message": {"content": json.dumps(proposal)}}]}
+
+    monkeypatch.setattr(rca, "LLM_ENABLED", True)
+    monkeypatch.setattr(rca, "LLM_API_KEY", "test-key")
+    monkeypatch.setattr(rca.requests, "post", lambda *args, **kwargs: Response())
+    proposal = diagnose({"metrics": {"memory_bytes": 250}, "memory_limit_bytes": 256})
+    assert proposal.diagnosis_source == "rules"
+    assert "deterministic fallback used" in proposal.rationale

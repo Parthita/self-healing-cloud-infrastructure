@@ -58,6 +58,7 @@ with tab_health:
 
 with tab_incidents:
     if pending:
+        token = st.text_input("Admin token", type="password")
         for incident_id, incident in pending.items():
             proposal = incident["proposal"]
             with st.expander(f"Approval required · {proposal['action']} · {incident_id}", expanded=True):
@@ -66,7 +67,7 @@ with tab_incidents:
                 st.write("Evidence", proposal.get("evidence"))
                 st.warning("Clicking approve requests the configured action. With DRY_RUN=true, it records a simulated request without changing Kubernetes.")
                 if st.button("Approve this action", key=f"approve-{incident_id}"):
-                    response = requests.post(f"{API}/approve/{incident_id}", timeout=120)
+                    response = requests.post(f"{API}/approve/{incident_id}", headers={"X-Admin-Token": token}, timeout=250)
                     if response.ok:
                         st.success("Approval recorded")
                         st.json(response.json())

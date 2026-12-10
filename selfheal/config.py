@@ -16,10 +16,21 @@ COOLDOWN_SECONDS = max(120, int(os.getenv("COOLDOWN_SECONDS", "120")))
 MEMORY_LIMIT_BYTES = int(os.getenv("MEMORY_LIMIT_BYTES", str(256 * 1024 * 1024)))
 MEMORY_ALERT_RATIO = min(0.9, max(0.75, float(os.getenv("MEMORY_ALERT_RATIO", "0.85"))))
 CPU_LIMIT_CORES = float(os.getenv("CPU_LIMIT_CORES", "0.5"))
+POLICY_ADMIN_TOKEN = os.getenv("POLICY_ADMIN_TOKEN", "").strip()
+MONITOR_MODES = ("selfheal", "reactive")
+MONITOR_MODE = os.getenv("MONITOR_MODE", "selfheal").strip().lower()
+if MONITOR_MODE not in MONITOR_MODES:
+    raise ValueError(f"MONITOR_MODE must be one of {MONITOR_MODES}, got {MONITOR_MODE!r}")
 AUDIT_PATH = os.getenv("AUDIT_PATH", "data/audit.jsonl")
 GROUND_TRUTH_PATH = os.getenv("GROUND_TRUTH_PATH", "data/ground_truth.jsonl")
 LLM_ENABLED = os.getenv("LLM_ENABLED", "false").lower() == "true"
 LLM_API_KEY = os.getenv("LLM_API_KEY", os.getenv("OPENAI_API_KEY", ""))
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
-LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/free")
+LLM_MODEL = os.getenv("LLM_MODEL", "meta/muse-ember-1.1:free")
+# Muse Ember always reasons; a low effort keeps the answer quick.
+LLM_REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "low")
+DECIDER_ENABLED = os.getenv("DECIDER_ENABLED", "false").lower() == "true"
+DECIDER_MODEL = os.getenv("DECIDER_MODEL", "perplexity/pplx-decider-v1.3:free")
+DECIDER_URL = os.getenv("DECIDER_URL", "https://openrouter.ai/api/alpha/decisions")
+DECIDER_MIN_PROBABILITY = min(0.95, max(0.5, float(os.getenv("DECIDER_MIN_PROBABILITY", "0.5"))))
 LLM_TIMEOUT_SECONDS = max(2.0, float(os.getenv("LLM_TIMEOUT_SECONDS", "60")))

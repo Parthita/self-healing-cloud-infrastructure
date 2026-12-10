@@ -1,0 +1,8 @@
+import os
+
+# Tests must never call a paid or rate-limited model, whatever the local .env says.
+# load_dotenv does not override variables that are already set.
+os.environ["LLM_ENABLED"] = "false"
+os.environ["DECIDER_ENABLED"] = "false"
+os.environ["ORG_POLICY_PATH"] = "data/test-org-policy-never-written.json"
+os.environ["POLICY_ADMIN_TOKEN"] = "test-admin-token"

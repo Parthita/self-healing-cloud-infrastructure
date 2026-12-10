@@ -12,6 +12,11 @@ def apps_api():
     return client.AppsV1Api()
 
 
+def _is_routine(line: str) -> bool:
+    """Probe, scrape and successful request lines hide the actual error."""
+    return any(path in line for path in ("GET /health", "GET /metrics")) or line.endswith('200 OK')
+
+
 def recent_logs(limit: int = 20) -> list[str]:
     """Read a small, bounded log tail from the allowlisted demo-app pods."""
     from kubernetes import client, config
@@ -28,10 +33,10 @@ def recent_logs(limit: int = 20) -> list[str]:
             if not pod.metadata or not pod.metadata.name:
                 continue
             text = core.read_namespaced_pod_log(
-                pod.metadata.name, NAMESPACE, container="app", tail_lines=max(1, min(limit, 20)),
+                pod.metadata.name, NAMESPACE, container="app", tail_lines=400,
                 timestamps=True,
             )
-            lines.extend(line for line in text.splitlines() if line.strip())
+            lines.extend(line[:300] for line in text.splitlines() if line.strip() and not _is_routine(line))
         return lines[-max(1, min(limit, 20)):]
     except (ApiException, config.ConfigException, OSError, ValueError):
         # Logs are supporting evidence; lack of RBAC or a local cluster must not
@@ -41,12 +46,20 @@ def recent_logs(limit: int = 20) -> list[str]:
 def execute(action: str, target: str = TARGET_DEPLOYMENT, replicas: int = 2):
     if target != TARGET_DEPLOYMENT or target != "demo-app" or NAMESPACE != "default":
         raise ValueError("Target or namespace is outside the configured hard allowlist")
-    if action not in {"restart", "scale"}:
+    if action not in {"restart", "scale", "rollback"}:
         raise ValueError(f"Action is not executable: {action}")
     if action == "scale" and not (1 <= replicas <= MAX_REPLICAS):
         raise ValueError(f"Replica count must be between 1 and {MAX_REPLICAS}")
     if DRY_RUN:
         return {"dry_run": True, "action": action, "target": target, "namespace": NAMESPACE}
+    if action == "rollback":
+        from .release import mark_rolled_back, read_state, set_image
+        image = read_state().get("known_good_image")
+        if not image:
+            raise ValueError("No known good image to roll back to")
+        set_image(image)
+        mark_rolled_back(image)
+        return {"dry_run": False, "action": action, "target": target, "namespace": NAMESPACE, "image": image}
     api = apps_api()
     if action == "restart":
         from datetime import datetime

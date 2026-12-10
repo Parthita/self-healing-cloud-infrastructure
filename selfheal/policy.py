@@ -33,7 +33,7 @@ class PolicyEngine:
             saved = json.loads(self.state_path.read_text(encoding="utf-8"))
             self.last_action_at = {target: datetime.fromisoformat(value) for target, value in saved.items()}
 
-    def evaluate(self, proposal: RecoveryProposal, current_replicas: int = 1, human_approved: bool = False) -> PolicyDecision:
+    def evaluate(self, proposal: RecoveryProposal, current_replicas: int = 1, human_approved: bool = False, rollback_available: bool = False) -> PolicyDecision:
         self._reload_state()
         if proposal.action not in self.ALLOWED_ACTIONS:
             return PolicyDecision(False, False, "Action is not allowlisted")
@@ -50,7 +50,7 @@ class PolicyEngine:
         now = datetime.now(UTC)
         if previous and (now - previous).total_seconds() < self.cooldown_seconds:
             return PolicyDecision(False, False, "Cooldown active")
-        if proposal.action == "rollback":
+        if proposal.action == "rollback" and not rollback_available:
             return PolicyDecision(False, False, "Rollback is disabled until a known-good revision is configured")
         if proposal.confidence < self.min_confidence and not human_approved:
             return PolicyDecision(False, True, "Confidence below autonomous-action threshold; human approval required")

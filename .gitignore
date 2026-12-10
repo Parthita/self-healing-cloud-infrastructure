@@ -20,3 +20,4 @@ models/*.joblib
 models/*.json
 *.py[cod]
 .DS_Store
+data/builds/

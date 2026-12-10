@@ -36,6 +36,11 @@ def test_rollback_is_never_allowed_without_revision_policy():
     assert "disabled" in result.reason
 
 
+def test_rollback_needs_a_known_good_image(tmp_path):
+    engine = PolicyEngine(state_path=tmp_path / "policy.json")
+    assert engine.evaluate(proposal(action="rollback"), rollback_available=True).allowed
+
+
 def test_scale_respects_replica_ceiling():
     item = proposal(action="scale")
     item.replicas = 5

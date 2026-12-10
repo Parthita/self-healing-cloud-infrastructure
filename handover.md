@@ -12,7 +12,7 @@ Continue from the existing repository at `https://github.com/Parthita/self-heali
 - Kubernetes client v1.37.4 is installed in the ignored local path `.tools/bin/kubectl`; export that directory into `PATH` in every terminal that invokes `kubectl`.
 - Python environment exists at `.venv`; dependencies are locked in `uv.lock`.
 - The local `kind-selfheal` cluster and kube-prometheus-stack are running. The demo app is deployed and scraping live metrics.
-- One live memory-leak trial collected 22 samples (18 normal, 4 fault); the injector stopped at its safe memory cap after about 16 seconds. A policy-approved restart reduced memory from about 241 MiB to 39 MiB. Independent verification recorded healthy 2xx traffic and zero 5xx in `data/audit.jsonl`.
+- One live memory-leak trial collected 22 samples (4 normal, 18 fault); the injector stopped at its safe memory cap after about 16 seconds. A policy-approved restart reduced memory from about 241 MiB to 39 MiB. Independent verification recorded healthy 2xx traffic and zero 5xx in `data/audit.jsonl`.
 - Raw local evidence is in ignored `data/telemetry-live-smoke.csv`, `data/ground_truth.jsonl`, and `data/audit.jsonl`; it is not pushed to Git.
 - Latest code verification: Ruff passed and **34 tests passed**. Rerun checks after any further edits.
 - Public benchmark reports exist in `reports/aiopsarena-case1.json` and `reports/gaia-metric-detection.json`; measured results are poor at the tested thresholds. The reports and preprocessing/evaluation code are committed.
@@ -33,7 +33,7 @@ Continue from the existing repository at `https://github.com/Parthita/self-heali
 
 - Benchmark metrics are weak. AIOpsArena uses one case and has very high false alarms at the evaluated thresholds; GAIA point anomalies are not Kubernetes failures. Neither benchmark validates safe live recovery.
 - The saved public-benchmark models do not match the demo cluster's Prometheus feature schema, so the live control loop does not load/use them. The working live signal path is deterministic rules plus governed policy.
-- Only one local memory-leak trial exists, with four fault-labeled samples. Collect repeated independent runs and more fault scenarios before training a meaningful live model or reporting MTTD/MTTR/baseline results.
+- Only one local memory-leak trial exists, with 18 fault-labeled and only four normal samples. Collect repeated independent runs and more fault scenarios before training a meaningful live model or reporting MTTD/MTTR/baseline results.
 - Loki/OpenTelemetry, bad-deployment/node faults, and a polished dashboard/demo narrative remain future work. The existing Streamlit dashboard is functional but basic.
 
 ### Next steps for the teammate
@@ -50,7 +50,7 @@ Continue from the existing repository at `https://github.com/Parthita/self-heali
 - **LLM RCA is implemented and has now completed a successful live OpenRouter free-route request.** It uses an OpenAI-compatible Chat Completions endpoint, strict JSON response schema, bounded metrics/anomaly/log context, exact-evidence validation, and an offline deterministic fallback. Defaults are OpenRouter `https://openrouter.ai/api/v1` / `openrouter/free`; configure `LLM_ENABLED=true` and `LLM_API_KEY` in ignored `.env`. Do not paste keys into chat or commit them. `POST /demo/diagnose` exercises diagnosis and policy without Kubernetes or executing an action.
 - **The live predictor is not calibrated for this demo service.** Benchmark models were evaluated offline; the live score is unavailable unless compatible features and local training data exist.
 - A live synthetic RCA request returned a schema-valid `openrouter/free` proposal with exact packet evidence; it recommended `action=none` at confidence 0.90 and policy performed no action. One initial request fell back after response validation failed, then a retry succeeded. This verifies the integration path, not RCA accuracy. Do not claim calibrated local model scores, MTTD/MTTR, or baseline comparison from this single smoke trial.
-- The successful memory-leak run has only four labeled fault samples; this is not enough to train/evaluate a meaningful local predictor or claim repeatability. More independent trials are still required.
+- The successful memory-leak run is a single trial with only four normal samples; this is not enough to train/evaluate a meaningful local predictor or claim repeatability. More independent trials are still required.
 - Current collection covers Prometheus metrics and attaches a bounded tail of demo pod logs. Loki/OpenTelemetry traces, multi-service Online Boutique, bad deployment and node fault injection are not implemented. Available local fault scenarios are memory leak, pod crash, memory pressure, and HTTP 5xx.
 - The policy and executor are intentionally bounded. Keep dry-run as the first pass, retain allowlists/cooldowns/audit, and never give an LLM Kubernetes credentials or execution tools.
 

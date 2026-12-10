@@ -78,3 +78,14 @@ def test_llm_hallucinated_evidence_is_rejected(monkeypatch):
     proposal = diagnose({"metrics": {"memory_bytes": 250}, "memory_limit_bytes": 256})
     assert proposal.diagnosis_source == "rules"
     assert "deterministic fallback used" in proposal.rationale
+
+
+def test_errors_after_a_release_propose_rollback_with_the_error_line():
+    error = '2026-01-01T00:00:00Z KeyError: \'INR\''
+    proposal = diagnose({
+        "metrics": {"http_5xx_per_second": 1.5},
+        "recent_release": {"image": "selfheal-demo:rel-2", "previous_image": "selfheal-demo:0.1", "seconds_ago": 30},
+        "logs": [error],
+    })
+    assert proposal.action == "rollback"
+    assert error in proposal.evidence

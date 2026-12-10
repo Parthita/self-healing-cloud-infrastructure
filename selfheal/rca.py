@@ -28,6 +28,15 @@ class RecoveryProposal(BaseModel):
 def diagnose_with_rules(incident: dict) -> RecoveryProposal:
     """Explain measured symptoms with a bounded deterministic rule set."""
     metrics = incident.get("metrics", {})
+    release = incident.get("recent_release")
+    if release and metrics.get("http_5xx_per_second", 0) > 0.1:
+        errors = [line for line in incident.get("logs") or [] if "Error" in line]
+        return RecoveryProposal(
+            cause=f"Errors started after release {release['image']} was deployed",
+            evidence=[f"http_5xx_per_second={metrics['http_5xx_per_second']}", f"recent_release={release['image']}", *errors[-1:]],
+            confidence=0.86, action="rollback", target="demo-app",
+            rationale=f"Return to the last healthy image {release['previous_image']}, then verify.", diagnosis_source="rules",
+        )
     if metrics.get("memory_bytes", 0) > incident.get("memory_limit_bytes", float("inf")) * incident.get("memory_alert_ratio", MEMORY_ALERT_RATIO):
         return RecoveryProposal(
             cause="Container memory is near its configured limit",
@@ -81,6 +90,7 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
         "failure_probability": incident.get("failure_probability"),
         "anomaly_reasons": incident.get("anomaly_reasons", []),
         "logs": (incident.get("logs") or [])[-20:],
+        "recent_release": incident.get("recent_release"),
     }
     allowed_evidence = {
         f"{key}={value}"
@@ -92,6 +102,8 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
     allowed_evidence.update(str(value) for value in packet["logs"])
     if packet["failure_probability"] is not None:
         allowed_evidence.add(f"failure_probability={packet['failure_probability']}")
+    if packet["recent_release"]:
+        allowed_evidence.add(f"recent_release={packet['recent_release']['image']}")
     schema = {
         "type": "object",
         "properties": {
@@ -120,7 +132,9 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
                 "You may only propose an action; you cannot execute tools or commands. "
                 "Use target demo-app. Prefer action none when evidence does not justify recovery. "
                 "Use restart only for evidence of a recoverable process/container fault; "
-                "scale only for clear sustained capacity pressure."
+                "scale only for clear sustained capacity pressure. "
+                "Use rollback only when recent_release is present and errors point to that release. "
+                "In cause and rationale, name the failing code error from the logs in plain language."
             )},
             {"role": "user", "content": json.dumps(packet, separators=(",", ":"))},
         ],
@@ -144,7 +158,9 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
     # The policy/executor remain authoritative; reject proposals outside the demo target.
     if proposal.target != "demo-app":
         raise ValueError("LLM proposed a target outside the demo allowlist")
-    if any(item not in allowed_evidence for item in proposal.evidence):
+    # A quoted part of a supplied log line counts; anything else is invented.
+    log_lines = [str(line) for line in packet["logs"]]
+    if any(item not in allowed_evidence and not (len(item) >= 15 and any(item in line for line in log_lines)) for item in proposal.evidence):
         raise ValueError("LLM cited evidence that is not present in the incident packet")
     return proposal.model_copy(update={"diagnosis_source": "llm", "model": LLM_MODEL})
 
@@ -152,9 +168,13 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
 def diagnose(incident: dict) -> RecoveryProposal:
     """Use the configured LLM for diagnosis; fall back to explicit deterministic rules."""
     if LLM_ENABLED:
-        try:
-            return _diagnose_with_llm(incident)
-        except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        exc = None
+        for attempt in (1, 2):  # Free model routes sometimes return an unusable first answer.
+            try:
+                return _diagnose_with_llm(incident)
+            except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError) as error:
+                exc = error
+        if exc:
             fallback = diagnose_with_rules(incident)
             return fallback.model_copy(update={"rationale": f"{fallback.rationale} LLM unavailable; deterministic fallback used ({type(exc).__name__})."})
     return diagnose_with_rules(incident)

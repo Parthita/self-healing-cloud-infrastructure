@@ -86,7 +86,7 @@ Other bounded fault scenarios are `pod-crash`, `memory-pressure`, and `http-5xx`
 
 ### Collect labeled data from our own Kubernetes experiments
 
-Keep the API, monitor and both port-forwards running. The runner collects baseline, injected-fault and post-fault telemetry under one unique experiment ID. It labels only samples whose timestamps fall inside the start/end interval recorded by the fault injector; it does not create synthetic metric values or infer labels from model predictions.
+Keep the API, monitor and both port-forwards running. The runner collects baseline, injected-fault and post-fault telemetry under one unique experiment ID. It labels samples from the injector's recorded start until the service is healthy again (three samples in a row) or the trial ends; if telemetry never turns unhealthy, only the injection interval is labeled. It does not create synthetic metric values or infer labels from model predictions.
 
 Start with a dry-run smoke trial:
 
@@ -108,9 +108,27 @@ At a measured five-second sampling cadence, 36 samples is approximately a three-
 
 ### Live backend smoke result (2026-12-10)
 
-One local kind memory-leak smoke trial collected 22 samples: 18 normal and 4 fault-labeled samples. The injector stopped after its configured memory cap returned HTTP 429, so the actual fault interval was about 16 seconds, not the planned 45 seconds. Working-set memory rose from about 39 MiB to 241 MiB. The monitor detected it at the configured 85% threshold and proposed an allowlisted restart; the policy permitted it. A live rollout restart reduced memory to about 39 MiB. Independent verification then confirmed 2xx traffic at about 0.51 requests/second and a zero 5xx rate. The first verifier attempt reported unresolved because Prometheus omitted an empty 5xx series; that was fixed, and a correlated verification retry recorded `healthy` in the audit log.
+One local kind memory-leak smoke trial collected 22 samples: 4 normal and 18 fault-labeled samples. The injector stopped after its configured memory cap returned HTTP 429, so the actual fault interval was about 16 seconds, not the planned 45 seconds. Working-set memory rose from about 39 MiB to 241 MiB. The monitor detected it at the configured 85% threshold and proposed an allowlisted restart; the policy permitted it. A live rollout restart reduced memory to about 39 MiB. Independent verification then confirmed 2xx traffic at about 0.51 requests/second and a zero 5xx rate. The first verifier attempt reported unresolved because Prometheus omitted an empty 5xx series; that was fixed, and a correlated verification retry recorded `healthy` in the audit log.
 
-This is one smoke trial, not a statistically meaningful model evaluation. The four fault samples are insufficient to train or claim a calibrated local predictor. A live synthetic OpenRouter `openrouter/free` RCA request returned a schema-valid, evidence-grounded proposal (`action=none`, confidence 0.90); policy therefore executed nothing. An initial request fell back after validation, and a retry succeeded. This verifies the integration path, not RCA accuracy. Do not report measured RCA accuracy, local ML scores, MTTD/MTTR, or a comparative baseline from this trial.
+This is one smoke trial, not a statistically meaningful model evaluation. One trial with four normal samples is insufficient to train or claim a calibrated local predictor. A live synthetic OpenRouter `openrouter/free` RCA request returned a schema-valid, evidence-grounded proposal (`action=none`, confidence 0.90); policy therefore executed nothing. An initial request fell back after validation, and a retry succeeded. This verifies the integration path, not RCA accuracy. Do not report measured RCA accuracy, local ML scores, MTTD/MTTR, or a comparative baseline from this trial.
+
+### Compare against the reactive baseline
+
+`MONITOR_MODE=reactive` runs the monitor as an alert-only baseline: same thresholds, but no prediction, diagnosis or action, and approvals are refused. For each arm:
+
+1. Set `MONITOR_MODE` (`reactive` or `selfheal`) in `.env`, then restart the API and monitor. For real recovery in the `selfheal` arm, also set `DRY_RUN=false`.
+2. Before every trial, reset the service and wait for it to be healthy, because a leak the baseline never fixed stays in the process: `kubectl rollout restart deployment/demo-app`, then restart the service port-forward. Allow at least two minutes after the last recovery action so the cooldown has expired.
+3. Run `python -m selfheal.experiment` as above. Use the same fault, durations and output file in both arms.
+
+Then build the comparison:
+
+```bash
+python -m selfheal.trial_report --input data/telemetry-local.csv --output reports/trial-comparison.json
+```
+
+It reports, per fault and mode, detection time from fault start, recovery time from detection, recovery success rate and the share of pre-fault monitor cycles that alerted. Recovery means three consecutive healthy telemetry samples, judged the same way in both modes. Trials are excluded, with a reason, if the monitor was not running, modes were mixed, or the service was unhealthy before the fault.
+
+Both arms use the same threshold detector until a compatible local model exists, so do not expect a detection-time difference from it. In the baseline, recovery happens only if Kubernetes or a person fixes the service during the trial; if a person does, state the response procedure with the results. RCA accuracy is not computed.
 
 ## Dataset acquisition and experiment
 

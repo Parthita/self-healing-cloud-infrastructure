@@ -18,6 +18,21 @@ for _ in range(8):
         break
     time.sleep(1)
 """
+# One step every 25 seconds, about three minutes to the threshold. Stops if the app restarts.
+SLOW_LEAK = """
+import json, time, urllib.request
+held = 0
+for _ in range(8):
+    try:
+        with urllib.request.urlopen("http://demo-app:8000/debug/leak?mb=24", timeout=10) as reply:
+            now = json.load(reply)["retained_mb"]
+    except Exception:
+        break
+    if now < held:
+        break
+    held = now
+    time.sleep(25)
+"""
 POOL = 'import urllib.request; urllib.request.urlopen("http://demo-app:8000/debug/exhaust-pool", timeout=10).read()'
 SPIKE = """
 import threading, time, urllib.request
@@ -35,9 +50,10 @@ for thread in users:
 
 SCENARIOS = {
     "memory-leak": "Memory leak",
-    "stuck-pool": "Stuck database connections",
-    "traffic-spike": "Traffic spike",
-    "pods-down": "All pods down",
+    "slow-leak": "Gradual memory leak",
+    "stuck-pool": "Connection pool exhaustion",
+    "traffic-spike": "Traffic surge",
+    "pods-down": "Service outage",
 }
 
 
@@ -53,9 +69,9 @@ def inject(name: str) -> None:
     if name == "pods-down":
         from .executor import apps_api
         apps_api().patch_namespaced_deployment_scale("demo-app", NAMESPACE, {"spec": {"replicas": 0}})
-    elif name == "traffic-spike":
-        # Keeps sending for five minutes, or until the demo is reset.
-        subprocess.Popen(_in_loadgen(SPIKE), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif name in {"traffic-spike", "slow-leak"}:
+        # Runs on in the background; a reset ends it by restarting the load generator.
+        subprocess.Popen(_in_loadgen(SPIKE if name == "traffic-spike" else SLOW_LEAK), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         subprocess.run(_in_loadgen(LEAK if name == "memory-leak" else POOL), check=True, capture_output=True, timeout=90)
 

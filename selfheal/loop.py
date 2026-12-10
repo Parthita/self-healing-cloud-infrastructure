@@ -28,6 +28,9 @@ from .coordination import control_lock
 from .decider import review
 from .executor import current_replicas, execute, recent_logs
 from .features import build_features
+from .forecast import ACT_SECONDS, memory_forecast
+from .org_policy import OrgPolicy
+from .org_policy import load as load_org_policy
 from .policy import PolicyDecision, PolicyEngine
 from .rca import RecoveryProposal, diagnose
 from .release import recent_release, settling
@@ -92,30 +95,33 @@ def forecast(metrics: dict) -> float | None:
 def anomaly_reasons(metrics: dict) -> list[str]:
     reasons = []
     if metrics.get("replicas_available") == 0:
-        reasons.append("no demo-app pods are available to serve requests")
+        reasons.append("No application pods are available to serve requests")
     if metrics["cpu_cores"] >= CPU_LIMIT_CORES * 0.9:
-        reasons.append("CPU usage at or above 90% of the configured container CPU limit")
+        reasons.append("CPU usage at or above 90% of the container limit")
     if metrics["memory_bytes"] >= MEMORY_LIMIT * MEMORY_ALERT_RATIO:
-        reasons.append(f"memory usage at or above {MEMORY_ALERT_RATIO:.0%} of the demo container limit")
+        reasons.append(f"Memory usage at or above {MEMORY_ALERT_RATIO:.0%} of the container limit")
     if metrics["pod_restarts"] > 0:
-        reasons.append("one or more container restarts occurred in the last five minutes")
+        reasons.append("Container restarts detected in the last five minutes")
     if metrics["http_5xx_per_second"] >= 0.1:
         reasons.append("HTTP 5xx rate at or above 0.1 responses/second")
     if metrics["request_latency_p95_seconds"] is not None and metrics["request_latency_p95_seconds"] >= 1:
-        reasons.append("p95 request latency at or above 1 second")
+        reasons.append("95th percentile request latency at or above 1 second")
     return reasons
 
 
 def log_signals(logs: list[str]) -> list[str]:
     """Cheap first pass over the log stream; the model only reads flagged windows."""
     hits = [line for line in logs if LOG_SIGNALS.search(line)]
-    return [f"{len(hits)} warning or error lines in the application logs"] if hits else []
+    noun = "line" if len(hits) == 1 else "lines"
+    return [f"{len(hits)} warning or error {noun} in the application logs"] if hits else []
 
 
 def _save_pending(incident_id: str, proposal: dict, signals: dict) -> None:
     path = Path(PENDING_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = json.loads(path.read_text()) if path.exists() else {}
+    # One open request per action: repeated cycles must not pile up approvals.
+    pending = {key: item for key, item in pending.items() if item["proposal"]["action"] != proposal["action"]}
     pending[incident_id] = {"proposal": proposal, "signals": signals, "created_at": datetime.now(UTC).isoformat()}
     path.write_text(json.dumps(pending, indent=2) + "\n", encoding="utf-8")
 
@@ -135,6 +141,9 @@ def _run_once(mode: str) -> dict:
     logs = [] if reactive else recent_logs(20)
     metric_reasons = len(reasons)
     reasons += log_signals(logs)
+    trend = None if reactive else memory_forecast()
+    if trend:
+        reasons.append(f"Forecast: memory reaches the alert threshold in about {trend['seconds_to_threshold']} seconds")
     if failure_probability is not None and failure_probability >= 0.8:
         reasons.append("trained model predicts failure within its configured horizon")
     arm = {"mode": mode, "dry_run": DRY_RUN}
@@ -151,6 +160,8 @@ def _run_once(mode: str) -> dict:
         record("incident_detected", incident, AUDIT_PATH)
         return {"healthy": False, **incident}
     incident["logs"] = logs
+    if trend:
+        incident["memory_forecast"] = trend
     if metrics["memory_bytes"] >= MEMORY_LIMIT * MEMORY_ALERT_RATIO:
         incident["memory_bytes_two_minutes_ago"] = query_prometheus(MEMORY_EARLIER_QUERY)
     release = recent_release()
@@ -158,7 +169,8 @@ def _run_once(mode: str) -> dict:
         incident["recent_release"] = release
     record("incident_detected", incident, AUDIT_PATH)
     # Line counts change every cycle, so only the kind of signal is compared.
-    key = (tuple(reasons[:metric_reasons]), len(reasons) > metric_reasons, release["image"] if release else None)
+    urgency = None if not trend else "imminent" if trend["seconds_to_threshold"] <= ACT_SECONDS else "approaching"
+    key = (tuple(reasons[:metric_reasons]), len(reasons) > metric_reasons, urgency, release["image"] if release else None)
     proposal = _reuse("diagnosis", key, lambda: diagnose(incident))
     record("diagnosis", {"incident_id": incident_id, "source": proposal.diagnosis_source, "model": proposal.model, **proposal.model_dump()}, AUDIT_PATH)
     replicas = current_replicas() if proposal.action == "scale" else 1
@@ -166,8 +178,15 @@ def _run_once(mode: str) -> dict:
     if DECIDER_ENABLED and decision.allowed:
         opinion = _reuse("review", (*key, proposal.action), lambda: review(incident, proposal))
         record("decision_review", {"incident_id": incident_id, **opinion}, AUDIT_PATH)
-        if opinion["status"] == "doubts":
-            decision = PolicyDecision(False, True, "Decision model doubts this action; human approval required")
+        try:
+            org = load_org_policy()
+        except ValueError:
+            org = OrgPolicy()  # The policy engine has already failed closed on this.
+        if opinion["status"] == "unavailable":
+            if org.when_second_opinion_missing == "approval":
+                decision = PolicyDecision(False, True, "Secondary validation unavailable; approval required")
+        elif opinion["probability"] < org.second_opinion_min:
+            decision = PolicyDecision(False, True, "Secondary validation did not support this action; approval required")
     record("policy_decision", {"incident_id": incident_id, **decision.__dict__}, AUDIT_PATH)
     result = {"healthy": False, **incident, "proposal": proposal.model_dump(), "decision": decision.__dict__}
     if decision.requires_approval:

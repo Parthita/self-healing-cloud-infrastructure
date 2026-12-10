@@ -16,6 +16,7 @@ COOLDOWN_SECONDS = max(120, int(os.getenv("COOLDOWN_SECONDS", "120")))
 MEMORY_LIMIT_BYTES = int(os.getenv("MEMORY_LIMIT_BYTES", str(256 * 1024 * 1024)))
 MEMORY_ALERT_RATIO = min(0.9, max(0.75, float(os.getenv("MEMORY_ALERT_RATIO", "0.85"))))
 CPU_LIMIT_CORES = float(os.getenv("CPU_LIMIT_CORES", "0.5"))
+POLICY_ADMIN_TOKEN = os.getenv("POLICY_ADMIN_TOKEN", "").strip()
 MONITOR_MODES = ("selfheal", "reactive")
 MONITOR_MODE = os.getenv("MONITOR_MODE", "selfheal").strip().lower()
 if MONITOR_MODE not in MONITOR_MODES:

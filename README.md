@@ -130,6 +130,10 @@ It reports, per fault and mode, detection time from fault start, recovery time f
 
 Both arms use the same threshold detector until a compatible local model exists, so do not expect a detection-time difference from it. In the baseline, recovery happens only if Kubernetes or a person fixes the service during the trial; if a person does, state the response procedure with the results. RCA accuracy is not computed.
 
+## Web console and policy gate
+
+With the API running, open <http://127.0.0.1:8080> for the live incident view, demo controls, policy gate and audit trail. Changing the policy or approving an action needs `POLICY_ADMIN_TOKEN` from `.env`. See [docs/demo-runbook.md](docs/demo-runbook.md). The Streamlit page in `dashboard/` is the older view.
+
 ## Dataset acquisition and experiment
 
 Research source assessment, licenses, limitations and preprocessing details: [docs/datasets.md](docs/datasets.md).

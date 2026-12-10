@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 import uuid
 from datetime import UTC, datetime
@@ -16,6 +17,7 @@ from .collector import QUERIES, query_prometheus
 from .config import (
     AUDIT_PATH,
     CPU_LIMIT_CORES,
+    DECIDER_ENABLED,
     DRY_RUN,
     MEMORY_ALERT_RATIO,
     MEMORY_LIMIT_BYTES,
@@ -23,26 +25,48 @@ from .config import (
     MONITOR_MODES,
 )
 from .coordination import control_lock
-from .executor import execute, recent_logs
+from .decider import review
+from .executor import current_replicas, execute, recent_logs
 from .features import build_features
-from .policy import PolicyEngine
+from .policy import PolicyDecision, PolicyEngine
 from .rca import RecoveryProposal, diagnose
-from .release import recent_release
+from .release import recent_release, settling
 from .verify import verify_recovery
 
+REPLICAS_QUERY = 'sum(kube_deployment_status_replicas_available{namespace="default",deployment="demo-app"})'
+MEMORY_EARLIER_QUERY = QUERIES["memory_bytes"].replace('container!=""}', 'container!=""} offset 2m')
+LOG_SIGNALS = re.compile(r"\b(ERROR|CRITICAL|WARNING|Traceback|OOM|[A-Za-z]+Error|[A-Za-z]+Exception)\b|exhausted|refused|timed out")
 PENDING_PATH = "data/pending_approvals.json"
 MEMORY_LIMIT = MEMORY_LIMIT_BYTES
 POLICY = PolicyEngine()
+MODEL_REUSE_SECONDS = 30
+SETTLE_SECONDS = 30  # Let the action take effect before judging it.
+_model_answers: dict = {}
+
+
+def _reuse(kind: str, key: tuple, ask):
+    """Do not call a rate-limited model every cycle while one incident persists."""
+    previous = _model_answers.get((kind, key))
+    if previous and time.monotonic() - previous[0] < MODEL_REUSE_SECONDS:
+        return previous[1]
+    answer = ask()
+    _model_answers[(kind, key)] = (time.monotonic(), answer)
+    return answer
 
 
 def observe() -> dict:
     values = {name: query_prometheus(query) for name, query in QUERIES.items()}
     # An empty 5xx series means no errors have been observed yet, not a scrape
     # failure. CPU and memory are the minimum signals needed for this demo.
-    required = ["cpu_cores", "memory_bytes"]
+    replicas = query_prometheus(REPLICAS_QUERY)
+    # With no pods running there is no usage to read; that is the failure itself.
+    required = [] if replicas == 0 else ["cpu_cores", "memory_bytes"]
     if any(values.get(name) is None for name in required):
         raise RuntimeError("Prometheus is missing required demo-app telemetry; check scrape target and wait for samples")
-    return {k: (0.0 if v is None else float(v)) for k, v in values.items()}
+    metrics = {k: (0.0 if v is None else float(v)) for k, v in values.items()}
+    if replicas is not None:
+        metrics["replicas_available"] = replicas
+    return metrics
 
 
 def forecast(metrics: dict) -> float | None:
@@ -67,6 +91,8 @@ def forecast(metrics: dict) -> float | None:
 
 def anomaly_reasons(metrics: dict) -> list[str]:
     reasons = []
+    if metrics.get("replicas_available") == 0:
+        reasons.append("no demo-app pods are available to serve requests")
     if metrics["cpu_cores"] >= CPU_LIMIT_CORES * 0.9:
         reasons.append("CPU usage at or above 90% of the configured container CPU limit")
     if metrics["memory_bytes"] >= MEMORY_LIMIT * MEMORY_ALERT_RATIO:
@@ -78,6 +104,12 @@ def anomaly_reasons(metrics: dict) -> list[str]:
     if metrics["request_latency_p95_seconds"] is not None and metrics["request_latency_p95_seconds"] >= 1:
         reasons.append("p95 request latency at or above 1 second")
     return reasons
+
+
+def log_signals(logs: list[str]) -> list[str]:
+    """Cheap first pass over the log stream; the model only reads flagged windows."""
+    hits = [line for line in logs if LOG_SIGNALS.search(line)]
+    return [f"{len(hits)} warning or error lines in the application logs"] if hits else []
 
 
 def _save_pending(incident_id: str, proposal: dict, signals: dict) -> None:
@@ -99,6 +131,10 @@ def _run_once(mode: str) -> dict:
     reactive = mode == "reactive"
     failure_probability = None if reactive else forecast(metrics)
     reasons = anomaly_reasons(metrics)
+    # The baseline stays metric-only, as plain threshold alerting would be.
+    logs = [] if reactive else recent_logs(20)
+    metric_reasons = len(reasons)
+    reasons += log_signals(logs)
     if failure_probability is not None and failure_probability >= 0.8:
         reasons.append("trained model predicts failure within its configured horizon")
     arm = {"mode": mode, "dry_run": DRY_RUN}
@@ -114,14 +150,24 @@ def _run_once(mode: str) -> dict:
     if reactive:
         record("incident_detected", incident, AUDIT_PATH)
         return {"healthy": False, **incident}
-    incident["logs"] = recent_logs(20)
+    incident["logs"] = logs
+    if metrics["memory_bytes"] >= MEMORY_LIMIT * MEMORY_ALERT_RATIO:
+        incident["memory_bytes_two_minutes_ago"] = query_prometheus(MEMORY_EARLIER_QUERY)
     release = recent_release()
     if release:
         incident["recent_release"] = release
     record("incident_detected", incident, AUDIT_PATH)
-    proposal = diagnose(incident)
+    # Line counts change every cycle, so only the kind of signal is compared.
+    key = (tuple(reasons[:metric_reasons]), len(reasons) > metric_reasons, release["image"] if release else None)
+    proposal = _reuse("diagnosis", key, lambda: diagnose(incident))
     record("diagnosis", {"incident_id": incident_id, "source": proposal.diagnosis_source, "model": proposal.model, **proposal.model_dump()}, AUDIT_PATH)
-    decision = POLICY.evaluate(proposal, rollback_available=release is not None)
+    replicas = current_replicas() if proposal.action == "scale" else 1
+    decision = POLICY.evaluate(proposal, current_replicas=replicas, rollback_available=release is not None)
+    if DECIDER_ENABLED and decision.allowed:
+        opinion = _reuse("review", (*key, proposal.action), lambda: review(incident, proposal))
+        record("decision_review", {"incident_id": incident_id, **opinion}, AUDIT_PATH)
+        if opinion["status"] == "doubts":
+            decision = PolicyDecision(False, True, "Decision model doubts this action; human approval required")
     record("policy_decision", {"incident_id": incident_id, **decision.__dict__}, AUDIT_PATH)
     result = {"healthy": False, **incident, "proposal": proposal.model_dump(), "decision": decision.__dict__}
     if decision.requires_approval:
@@ -135,7 +181,7 @@ def _run_once(mode: str) -> dict:
     if not execution.get("dry_run"):
         POLICY.mark_executed(proposal.target)
     result["execution"] = execution
-    result["verification"] = {"verified": False, "status": "not_run_dry_run"} if DRY_RUN else verify_recovery(metrics)
+    result["verification"] = {"verified": False, "status": "not_run_dry_run"} if DRY_RUN else verify_recovery(metrics, settle_seconds=SETTLE_SECONDS)
     record("verification", {"incident_id": incident_id, **result["verification"]}, AUDIT_PATH)
     return result
 
@@ -143,6 +189,8 @@ def _run_once(mode: str) -> dict:
 def run_once(mode: str = MONITOR_MODE) -> dict:
     if mode not in MONITOR_MODES:
         raise ValueError(f"Unknown monitor mode: {mode}")
+    if settling():
+        return {"healthy": None, "settling_after_reset": True}
     # API and monitor may be separate processes; hold one transaction lock so
     # two incidents cannot race policy evaluation/cooldown/action updates.
     with control_lock():
@@ -155,7 +203,9 @@ def _approve(incident_id: str) -> dict:
         raise KeyError("No pending incident with that ID")
     entry = pending[incident_id]
     proposal = RecoveryProposal.model_validate(entry["proposal"])
-    decision = POLICY.evaluate(proposal, human_approved=True, rollback_available=recent_release() is not None)
+    replicas = current_replicas() if proposal.action == "scale" else 1
+    decision = POLICY.evaluate(proposal, current_replicas=replicas, human_approved=True,
+                               rollback_available=recent_release() is not None)
     record("human_approval", {"incident_id": incident_id, "proposal": proposal.model_dump(), "decision": decision.__dict__}, AUDIT_PATH)
     if not decision.allowed:
         raise PermissionError(decision.reason)
@@ -163,7 +213,7 @@ def _approve(incident_id: str) -> dict:
     record("execution", {"incident_id": incident_id, **execution}, AUDIT_PATH)
     if not execution.get("dry_run"):
         POLICY.mark_executed(proposal.target)
-    verification = {"verified": False, "status": "not_run_dry_run"} if DRY_RUN else verify_recovery(entry["signals"])
+    verification = {"verified": False, "status": "not_run_dry_run"} if DRY_RUN else verify_recovery(entry["signals"], settle_seconds=SETTLE_SECONDS)
     record("verification", {"incident_id": incident_id, **verification}, AUDIT_PATH)
     pending.pop(incident_id)
     Path(PENDING_PATH).write_text(json.dumps(pending, indent=2) + "\n", encoding="utf-8")

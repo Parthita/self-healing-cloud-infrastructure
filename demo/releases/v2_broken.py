@@ -1,3 +1,4 @@
+import logging
 import time
 from threading import Lock
 
@@ -19,6 +20,8 @@ _lock = Lock()
 _retained: list[bytearray] = []
 _leaked: list[bytearray] = []
 MAX_LEAK_MB = 208
+log = logging.getLogger("uvicorn.error")
+_pool = {"exhausted": False}
 PRICING: dict[str, float] = {}
 
 
@@ -46,12 +49,15 @@ async def observe_requests(request, call_next):
 
 
 @app.get("/health")
-def health():
+async def health():
     return {"status": "ok"}
 
 
 @app.get("/work")
 def work(iterations: int = Query(default=100_000, ge=1, le=5_000_000)):
+    if _pool["exhausted"]:
+        log.error("database connection pool exhausted: 20/20 connections in use, none released")
+        raise HTTPException(status_code=500, detail="no database connection available")
     value = 0
     for i in range(iterations):
         value = (value * 31 + i) % 1_000_003
@@ -95,6 +101,14 @@ def fail(enabled: bool = True):
     if enabled:
         raise HTTPException(status_code=500, detail="controlled demo failure")
     return {"status": "disabled"}
+
+
+@app.get("/debug/exhaust-pool")
+def exhaust_pool():
+    """Simulated stuck connections; a process restart releases them."""
+    _pool["exhausted"] = True
+    log.warning("database connections are not being returned to the pool")
+    return {"pool": "exhausted"}
 
 
 @app.get("/metrics")

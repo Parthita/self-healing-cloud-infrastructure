@@ -32,6 +32,9 @@ class PolicyEngine:
         if self.state_path.exists():
             saved = json.loads(self.state_path.read_text(encoding="utf-8"))
             self.last_action_at = {target: datetime.fromisoformat(value) for target, value in saved.items()}
+        else:
+            # A removed state file is a deliberate reset, also for a running monitor.
+            self.last_action_at = {}
 
     def evaluate(self, proposal: RecoveryProposal, current_replicas: int = 1, human_approved: bool = False, rollback_available: bool = False) -> PolicyDecision:
         self._reload_state()

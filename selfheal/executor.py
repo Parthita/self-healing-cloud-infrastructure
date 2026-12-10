@@ -17,7 +17,7 @@ def _is_routine(line: str) -> bool:
     return any(path in line for path in ("GET /health", "GET /metrics")) or line.endswith('200 OK')
 
 
-def recent_logs(limit: int = 20) -> list[str]:
+def recent_logs(limit: int = 20, since_seconds: int = 60) -> list[str]:
     """Read a small, bounded log tail from the allowlisted demo-app pods."""
     from kubernetes import client, config
     from kubernetes.client.exceptions import ApiException
@@ -30,10 +30,10 @@ def recent_logs(limit: int = 20) -> list[str]:
         pods = core.list_namespaced_pod(NAMESPACE, label_selector="app=demo-app", limit=4).items
         lines: list[str] = []
         for pod in pods:
-            if not pod.metadata or not pod.metadata.name:
+            if not pod.metadata or not pod.metadata.name or pod.metadata.deletion_timestamp:
                 continue
             text = core.read_namespaced_pod_log(
-                pod.metadata.name, NAMESPACE, container="app", tail_lines=400,
+                pod.metadata.name, NAMESPACE, container="app", tail_lines=400, since_seconds=since_seconds,
                 timestamps=True,
             )
             lines.extend(line[:300] for line in text.splitlines() if line.strip() and not _is_routine(line))
@@ -42,6 +42,10 @@ def recent_logs(limit: int = 20) -> list[str]:
         # Logs are supporting evidence; lack of RBAC or a local cluster must not
         # prevent metrics-based diagnosis and policy evaluation.
         return []
+
+def current_replicas() -> int:
+    return apps_api().read_namespaced_deployment("demo-app", NAMESPACE).spec.replicas or 0
+
 
 def execute(action: str, target: str = TARGET_DEPLOYMENT, replicas: int = 2):
     if target != TARGET_DEPLOYMENT or target != "demo-app" or NAMESPACE != "default":

@@ -58,7 +58,7 @@ with tab_health:
             st.rerun()
         st.error(response.text)
     if metrics:
-        st.dataframe(pd.DataFrame([metrics]), use_container_width=True)
+        st.dataframe(pd.DataFrame([metrics]), width="stretch")
 
 with tab_incidents:
     if pending:
@@ -81,7 +81,7 @@ with tab_incidents:
     if events:
         df = pd.DataFrame(events)
         st.subheader("Incident and recovery history")
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        st.dataframe(df, width="stretch", hide_index=True)
 
 with tab_research:
     report = Path("reports/evaluation.json")

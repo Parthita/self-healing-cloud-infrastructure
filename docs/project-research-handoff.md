@@ -25,7 +25,7 @@ Can a small, laptop-hosted AIOps prototype combine telemetry-based failure signa
 
 The API, monitor, browser-based operations console, local demo service, Prometheus stack, fault injector, experiment collector, dataset adapters, evaluation code, policy engine, executor, and audit log run on one laptop. No separate application server is required. For a fast backend walkthrough, start the local cluster as described in the main [README](../README.md), then open `http://127.0.0.1:8080`. The console includes release upload, incident view, audit history, scenarios, and organisation policy. A live OpenRouter `openrouter/free` request returned a schema-valid proposal citing exact supplied evidence (`action=none`, confidence 0.90); policy did not execute anything. One initial response failed validation and triggered the deterministic fallback, while a retry succeeded. Treat this as integration verification, not measured RCA accuracy.
 
-The generated dataset is [published in this repository](../datasets/local-kubernetes/memory-leak-smoke/README.md). It contains only local Prometheus observations from the bounded memory-leak scenario; public benchmark rows are kept separate. Re-run experiments with `python -m selfheal.experiment --fault memory-leak ...`; each run receives a unique ID and ground truth is timestamped by the injector.
+The project-owned observations are published separately from public data: the original [memory-leak smoke set](../datasets/local-kubernetes/memory-leak-smoke/README.md) and a newer [four-fault local set](../datasets/local-kubernetes/dec11-live-trials/README.md). Both contain real Prometheus observations from the local kind cluster and timestamped injector ground truth. Public benchmark rows are kept separate. Re-run a scenario with `python -m selfheal.experiment --fault memory-leak ...`; each run receives a unique ID.
 
 ## Measured local result
 
@@ -34,6 +34,18 @@ The local kind smoke trial used a five-second collection interval. It recorded 2
 The monitor detected a later sustained high-memory state and proposed a `demo-app` restart with confidence 0.82. Deterministic policy allowed that action. The live rollout replaced the pod, and working-set memory subsequently measured 39,387,136 bytes. A correlated verification retry recorded `healthy`, with 0.509 successful requests/second and zero 5xx. The initial verifier treated an absent 5xx series as missing evidence; the verifier was corrected to interpret that absent series as zero and the retry succeeded.
 
 This is one operational smoke trial. It does not support reliable model training, statistical significance, a production prediction claim, MTTD/MTTR, or a comparison against a reactive baseline. The public benchmark workflows are documented separately in [experiments.md](experiments.md); their measured thresholds also have high false-alarm rates.
+
+## Four-fault local dataset and ML results
+
+Four additional completed trials were collected from kind and Prometheus at a median 5.038-second interval. The committed set has 58 rows: 27 normal and 31 fault-labeled. It includes one memory leak (17 rows, 10 fault-labeled), one HTTP 5xx injection (17, 13), one memory-pressure injection (13, 5), and one pod-crash run (11, 3). Each fault type has one trial only. The label window continues through observed impact until the collector sees a healthy streak, so it can outlast the injector.
+
+The project trained Isolation Forest and Random Forest baselines using local-feature rolling statistics and a run-group holdout: three experiment IDs for training and one for test (13 samples). At the selected operating threshold, Isolation Forest had 0 precision and 0 recall. The Random Forest three-sample (about 15-second) future-failure predictor had 0.538 precision, 1.0 recall, 0.7 F1, and a 1.0 false-positive rate—about 715 false alarms per hour at the observed cadence. These scores are a measured weak result from a tiny, one-trial-per-fault set. The trained files were kept in `/tmp` and are not wired into the running controller.
+
+Public data training is separate: the AIOpsArena `single/case1` source contains 2,241 processed rows and was used to fit the benchmark Isolation Forest and Random Forest. GAIA `metric_detection` contains 2,833,638 processed labeled points and is evaluated separately for point anomaly detection. The raw public files are not committed due to size and source-license uncertainty. Neither public model uses local feature names, and neither is used by live recovery. Exact sources, commands, caveats, and reports are in [datasets.md](datasets.md).
+
+The memory-leak run from the new set provides a completed live-loop record: the LLM proposed a restart at 252,383,232 working-set bytes, the independent model agreed, deterministic policy allowed the action, Kubernetes executed it with `DRY_RUN=false`, and independent verification returned `healthy`. The sanitized event sequence is committed as `pipeline-evidence.json` beside the telemetry and ground truth.
+
+Do not present the four trials or the model scores as production performance, industry-standard data volume, repeated-run success rates, or proof that ML drives live recovery. The live controller currently uses thresholds and a linear memory trend, then LLM diagnosis and deterministic policy.
 
 ## New release-rollback demo and recorded smoke checks
 
@@ -58,9 +70,8 @@ No matched reactive-vs-self-healing study has been completed. Do not present the
 1. Rehearse the full bad-release upload, incident analysis, policy decision, rollback, and independent health verification flow; save a screen recording.
 2. Exercise the console upload, policy-save, reset, and startup script after reboot. The handoff currently marks these paths untried.
 3. Run matched reactive and self-healing trials with the same faults/workloads. Store raw telemetry, ground truth, and audit logs for every run, then use `selfheal.trial_report`.
-4. Collect enough independent local trials to train and group-split models using the same features as the live Prometheus collector. Do not connect the AIOpsArena model to live metrics until schemas match and evaluation supports it.
-5. Correct and re-run the public benchmark future-label target: `label_future_failures` currently includes samples already inside a fault window, which can inflate prediction metrics.
-6. Add Loki/OpenTelemetry, a multi-service app, or node failures only after the demo and report are reproducible; these are outside the five-hour closeout.
+4. Collect repeated, matched reactive/self-healing trials and expand the local set before treating its model scores as reliable. Keep the current fitted local files out of live recovery until repeated grouped evaluation supports it.
+5. Add Loki/OpenTelemetry, a multi-service app, or node failures only after the demo and report are reproducible; these are outside the five-hour closeout.
 
 ## Selected references
 

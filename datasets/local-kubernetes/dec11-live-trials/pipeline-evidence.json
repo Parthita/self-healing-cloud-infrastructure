@@ -1,0 +1,34 @@
+{
+  "experiment_id": "ecc0d7d9-b646-40d0-aedd-a703fe39480f",
+  "incident_id": "eac9dc4a-2b57-41cb-862a-4fafd1d1f2e5",
+  "fault": "memory-leak",
+  "observed_at": "2026-12-10T22:59:43.634614+00:00",
+  "observed_memory_bytes": 252383232.0,
+  "llm_diagnosis": {
+    "model": "meta/muse-ember-1.1:free",
+    "action": "restart",
+    "confidence": 0.95,
+    "timestamp": "2026-12-10T22:59:50.200726+00:00"
+  },
+  "independent_review": {
+    "model": "perplexity/pplx-decider-v1.3:free",
+    "status": "agrees",
+    "probability": 0.9807119661321154,
+    "timestamp": "2026-12-10T22:59:51.616431+00:00"
+  },
+  "policy": {
+    "allowed": true,
+    "reason": "All policy checks passed",
+    "timestamp": "2026-12-10T22:59:51.616860+00:00"
+  },
+  "execution": {
+    "action": "restart",
+    "dry_run": false,
+    "timestamp": "2026-12-10T22:59:51.643640+00:00"
+  },
+  "verification": {
+    "verified": true,
+    "status": "healthy",
+    "timestamp": "2026-12-10T23:00:26.693839+00:00"
+  }
+}

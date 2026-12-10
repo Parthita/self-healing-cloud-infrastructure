@@ -70,9 +70,15 @@ def evaluate(input_path: str, output_path: str, horizon_samples: int = 12, inclu
     if "timestamp" in frame and len(test) > 1:
         test_frame = frame.iloc[test].copy()
         test_frame["_group"] = groups.iloc[test].to_numpy()
-        diffs = pd.to_numeric(test_frame["timestamp"], errors="coerce").groupby(test_frame["_group"], sort=False).diff().dropna()
-        median_interval = float(diffs.median())
-        sampling_seconds = median_interval / 1000 if median_interval > 10_000 else median_interval
+        numeric_time = pd.to_numeric(test_frame["timestamp"], errors="coerce")
+        if numeric_time.notna().sum() == len(test_frame):
+            diffs = numeric_time.groupby(test_frame["_group"], sort=False).diff().dropna()
+            median_interval = float(diffs.median())
+            sampling_seconds = median_interval / 1000 if median_interval > 10_000 else median_interval
+        else:
+            datetime_time = pd.to_datetime(test_frame["timestamp"], utc=True, errors="coerce")
+            diffs = datetime_time.groupby(test_frame["_group"], sort=False).diff().dt.total_seconds().dropna()
+            sampling_seconds = float(diffs.median()) if not diffs.empty else 60.0
     else:
         sampling_seconds = 60.0
 

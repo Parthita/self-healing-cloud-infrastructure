@@ -1,0 +1,74 @@
+{
+  "created_at_utc": "2026-12-10T23:09:18Z",
+  "source": "live Prometheus scrape from local kind cluster selfheal; telemetry is measured, not simulated",
+  "sampling_target_seconds": 5,
+  "telemetry_rows": 58,
+  "completed_trials": 4,
+  "fault_sample_counts": {
+    "normal": 27,
+    "memory-leak": 10,
+    "http-5xx": 13,
+    "memory-pressure": 5,
+    "pod-crash": 3
+  },
+  "trials": [
+    {
+      "experiment_id": "ecc0d7d9-b646-40d0-aedd-a703fe39480f",
+      "fault": "memory-leak",
+      "status": "completed",
+      "samples": 17,
+      "label_counts": {
+        "normal": 7,
+        "memory-leak": 10
+      },
+      "fault_start": "2026-12-10T22:59:21.170478+00:00",
+      "fault_end": "2026-12-10T22:59:37.372489+00:00"
+    },
+    {
+      "experiment_id": "3aee27f7-7e27-4b08-be27-9e79def43690",
+      "fault": "http-5xx",
+      "status": "completed",
+      "samples": 17,
+      "label_counts": {
+        "normal": 4,
+        "http-5xx": 13
+      },
+      "fault_start": "2026-12-10T23:05:01.964880+00:00",
+      "fault_end": "2026-12-10T23:05:27.069984+00:00"
+    },
+    {
+      "experiment_id": "758e152f-c3ee-478e-9bbc-b3058b267617",
+      "fault": "memory-pressure",
+      "status": "completed",
+      "samples": 13,
+      "label_counts": {
+        "normal": 8,
+        "memory-pressure": 5
+      },
+      "fault_start": "2026-12-10T23:06:50.241865+00:00",
+      "fault_end": "2026-12-10T23:07:11.306545+00:00"
+    },
+    {
+      "experiment_id": "b2bac28f-8c9c-4d4e-89b6-a8b687f974ea",
+      "fault": "pod-crash",
+      "status": "completed",
+      "samples": 11,
+      "label_counts": {
+        "normal": 8,
+        "pod-crash": 3
+      },
+      "fault_start": "2026-12-10T23:08:03.967074+00:00",
+      "fault_end": "2026-12-10T23:08:14.146647+00:00"
+    }
+  ],
+  "excluded_experiment_ids": [
+    "2d3f6a9c-2a05-45e0-9d71-1367d7030237",
+    "0449f806-94a2-4f1c-a9dc-43babde8b46b"
+  ],
+  "notes": [
+    "One completed trial per fault type; treat as demonstration data, not statistically representative.",
+    "The failed memory-pressure attempt is excluded from telemetry.csv and retained only in ignored raw local ground truth.",
+    "HTTP 5xx is a controlled application-error injection used as a negative-control candidate; label windows reflect measured impact and collector rules.",
+    "Dataset is separate from public AIOpsArena and GAIA source data."
+  ]
+}

@@ -12,7 +12,7 @@ from .config import PROMETHEUS_URL, PROMETHEUS_TIMEOUT
 QUERIES = {
     "cpu_cores": 'sum(rate(container_cpu_usage_seconds_total{namespace="default",pod=~"demo-app-.*",container!="POD",container!=""}[2m]))',
     "memory_bytes": 'sum(container_memory_working_set_bytes{namespace="default",pod=~"demo-app-.*",container!="POD",container!=""})',
-    "pod_restarts": 'sum(kube_pod_container_status_restarts_total{namespace="default",pod=~"demo-app-.*"})',
+    "pod_restarts": 'sum(increase(kube_pod_container_status_restarts_total{namespace="default",pod=~"demo-app-.*"}[5m]))',
     "http_requests_per_second": 'sum(rate(demo_requests_total[1m]))',
     "http_5xx_per_second": 'sum(rate(demo_requests_total{status=~"5.."}[1m]))',
     "request_latency_p95_seconds": 'histogram_quantile(0.95, sum by (le) (rate(demo_request_duration_seconds_bucket[1m])))',

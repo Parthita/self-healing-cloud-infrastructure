@@ -1,0 +1,65 @@
+# Architecture and safety
+
+## Components
+
+| Stage | Component | Contract |
+|---|---|---|
+| Observe | selfheal.collector queries local Prometheus | Typed numeric metric values plus scrape errors |
+| Detect | selfheal.loop uses memory, HTTP 5xx and latency guardrails; optional model score | A signal is an alert, never proof of cause |
+| Predict | Optional trained Random Forest model with a saved feature schema | Probability for its recorded sample horizon; disabled when schemas differ |
+| Diagnose | Deterministic rules produce a validated RecoveryProposal with evidence | No shell, tools or Kubernetes client |
+| Govern | PolicyEngine checks action/target allowlist, confidence, cooldown, replica ceiling and rollback disabled state | Low confidence requests enter pending approvals |
+| Execute | Kubernetes Python API patches only the demo-app Deployment | Rechecks target/action/replica bounds; DRY_RUN defaults true |
+| Verify | Independent Prometheus window after the action | Requires evidence of service traffic and symptom improvement; timeout is unresolved |
+| Record | JSON Lines audit + pending approval/policy state | Incident IDs connect observation, diagnosis, decision, action and verification |
+
+The Streamlit page talks to a host-local FastAPI control API. Bind that API to 127.0.0.1 as documented; do not publish it outside the local machine. The demo fault endpoints are intended for the local kind cluster only.
+
+## Control flow
+
+```mermaid
+sequenceDiagram
+  participant P as Prometheus
+  participant M as Monitor/API
+  participant D as Diagnosis
+  participant G as Policy
+  participant K as Kubernetes executor
+  participant V as Verifier
+  participant A as Audit/dashboard
+  P->>M: time series snapshot
+  M->>A: observation and detection event
+  M->>D: bounded evidence packet
+  D->>G: typed proposal
+  G->>A: allowed, blocked or approval-required
+  G->>K: allowlisted action only
+  K->>V: action result (not proof of recovery)
+  V->>P: query post-action signals
+  V->>A: verified or unresolved result
+```
+
+## Invariants and controls
+
+- Only restart and bounded scale-up are executable. Scale-down, no-op replica changes and rollback are blocked; rollback requires an explicit known-good revision design.
+- The target must be exactly demo-app in the default namespace. The executor repeats target/action/replica checks and reads the current replica count before a live scale action.
+- Scale is capped at four replicas. Policy cooldown timestamps survive control API restarts in data/policy_state.json. A cross-process file lock serializes the policy/action transaction when the API and monitor run separately.
+- Confidence below MIN_CONFIDENCE is not autonomous. A human approval recorded through the local dashboard is required; hard policy checks still apply.
+- DRY_RUN=true is the default. Dry-run writes an execution intent to audit and deliberately skips recovery verification.
+- The executor calls typed Kubernetes client APIs; it never constructs a shell command from a diagnosis.
+- The monitor’s API call success does not imply recovery. Post-action checks use telemetry and can finish unresolved.
+- Human approvals and policy decisions are appended to data/audit.jsonl with incident correlation IDs.
+
+## Configuration
+
+Copy .env.example to .env. Key limits are MIN_CONFIDENCE (at least 0.75), MAX_REPLICAS (at most 4), COOLDOWN_SECONDS (at least 120), MEMORY_LIMIT_BYTES (256 MiB), CPU_LIMIT_CORES (0.5), target namespace/deployment, kube context, Prometheus URL, dry-run and audit/ground-truth paths. Environment settings can make these safety limits stricter, never weaker.
+
+## API
+
+- GET /health: control API readiness and dry-run state.
+- GET /state: latest Prometheus query values and unavailable metrics.
+- GET /audit: recent append-only audit events.
+- GET /pending: incidents requiring explicit approval.
+- POST /observe: run one monitor cycle.
+- POST /approve/{incident_id}: record approval and request the same policy-checked action.
+
+The API has no authentication; loopback binding is part of the local-demo security boundary.
+

@@ -11,6 +11,16 @@ LATENCY = Histogram("demo_request_duration_seconds", "Request latency", ["route"
 ALLOCATED = Gauge("demo_debug_allocated_mb", "Current bounded debug allocation in MB")
 _lock = Lock()
 _retained: list[bytearray] = []
+_leaked: list[bytearray] = []
+MAX_LEAK_MB = 176
+
+
+def resident_allocation(mb: int) -> bytearray:
+    """Touch each page so cgroup working-set telemetry sees the allocation."""
+    block = bytearray(mb * 1024 * 1024)
+    for offset in range(0, len(block), 4096):
+        block[offset] = 1
+    return block
 
 
 @app.middleware("http")
@@ -45,12 +55,27 @@ def work(iterations: int = Query(default=100_000, ge=1, le=5_000_000)):
 def allocate(mb: int = Query(default=16, ge=1, le=128),
              seconds: int = Query(default=10, ge=1, le=30)):
     # Bounded, local-demo-only memory pressure. Allocation is released after sleep.
-    block = bytearray(mb * 1024 * 1024)
-    ALLOCATED.set(mb)
+    block = resident_allocation(mb)
+    with _lock:
+        total_mb = sum(len(item) for item in _leaked) / (1024 * 1024)
+    ALLOCATED.set(total_mb + mb)
     time.sleep(seconds)
     del block
-    ALLOCATED.set(0)
+    ALLOCATED.set(total_mb)
     return {"allocated_mb": mb, "duration_seconds": seconds}
+
+
+@app.get("/debug/leak")
+def leak(mb: int = Query(default=24, ge=1, le=32)):
+    """Bounded local-demo memory leak; a rollout restart releases retained pages."""
+    with _lock:
+        allocated_mb = sum(len(item) for item in _leaked) // (1024 * 1024)
+        if allocated_mb + mb > MAX_LEAK_MB:
+            raise HTTPException(status_code=429, detail="bounded leak capacity reached")
+        _leaked.append(resident_allocation(mb))
+        allocated_mb += mb
+    ALLOCATED.set(allocated_mb)
+    return {"retained_mb": allocated_mb, "limit_mb": MAX_LEAK_MB}
 
 
 @app.get("/debug/fail")

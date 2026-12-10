@@ -1,116 +1,131 @@
 # AI-Powered Self-Healing Cloud Infrastructure
 
-A laptop-first research prototype for predictive failure detection and policy-governed Kubernetes recovery.
+A laptop-sized research project implementing an auditable Observe → Detect → Predict → Diagnose → Govern → Execute → Verify loop for a Kubernetes demo service.
 
-## Current scope
+The repository contains a local demo service, Prometheus integration, a bounded memory leak fault, policy-gated Kubernetes actions, an approval API and dashboard, and a reproducible benchmark workflow. Default execution is dry-run. No LLM or model receives Kubernetes credentials.
 
-This repository is a **starter implementation**, not a claim that the full research system is already operational. It includes:
-- a FastAPI demo service with health, metrics, and controlled failure endpoints;
-- a Prometheus scrape configuration and a `kind` cluster bootstrap;
-- repeatable fault-injection commands with a ground-truth JSONL ledger;
-- Prometheus sampling into labeled CSV;
-- Isolation Forest training/scoring and a Random Forest next-window failure classifier;
-- a structured RCA interface with a deterministic mock provider by default;
-- a deterministic policy gate and Kubernetes executor with dry-run as the default;
-- JSONL audit events and a small Streamlit audit viewer.
+## Architecture
 
-The first milestone deliberately uses **one service and one fault scenario**. Add more scenarios only after the end-to-end path works.
+```mermaid
+flowchart LR
+  A[Demo app + Kubernetes] -->|Prometheus metrics| B[Observer]
+  B --> C[Threshold detector + optional trained predictor]
+  C --> D[Evidence-based diagnosis]
+  D --> E[Policy: target, confidence, cooldown, limits]
+  E -->|blocked / approval needed| F[Audit + dashboard]
+  E -->|allowed| G[Bounded Kubernetes executor]
+  G --> H[Independent post-action telemetry verifier]
+  H --> F
+```
 
-## Safety model
+The API and Streamlit dashboard run on the host. The API reads Prometheus and the local Kubernetes context. The executor uses the Kubernetes Python client and can only patch the allowlisted demo Deployment. The diagnosis is deterministic and evidence-based; an LLM adapter can be added later without giving it tools or credentials.
 
-The LLM is advisory only. It cannot call Kubernetes. Only `policy.py` can authorize an action, and only `executor.py` applies it. The executor defaults to dry-run. Do not expose the demo failure endpoints outside a local development cluster.
+## Requirements
 
-## Prerequisites
-
-- Linux/macOS/Windows with Docker
-- `kind`, `kubectl`, Helm
+- Docker, kind, kubectl, and Helm
 - Python 3.11+
-- Optional: `hey` or `locust` for load generation
+- 8 GB free RAM recommended for the cluster + observability stack
+- 2 GB free disk for the selected AIOpsArena case and processing; GAIA subsets may need more
+- No GPU is needed for the classical models
 
-For a laptop with 16 GB RAM, start with kind + one demo deployment + Prometheus. Avoid deploying the full Online Boutique initially; its resource footprint is unnecessary for validating the control loop.
+## Quick start: local Kubernetes
 
-## Quick start
+From the repository root:
 
 ```bash
-# 1. Create a local cluster
 ./scripts/create-cluster.sh
-
-# 2. Install Prometheus + Grafana
 ./scripts/install-observability.sh
-
-# 3. Build and load the demo image
 docker build -t selfheal-demo:0.1 ./demo-app
 kind load docker-image selfheal-demo:0.1 --name selfheal
-
-# 4. Deploy
 kubectl apply -f deploy/demo-app.yaml
 kubectl apply -f deploy/servicemonitor.yaml
 
-# 5. Install Python dependencies and configure
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
+```
 
-# 6. Port-forward Prometheus in another terminal
+Port-forward Prometheus and the service in separate terminals:
+
+```bash
 kubectl -n monitoring port-forward svc/prometheus-kube-prometheus-prometheus 9090:9090
+kubectl port-forward svc/demo-app 8000:8000
+```
 
-# 7. Start sampling
-python -m selfheal.collector --duration 300 --interval 5 --label normal
+Start the control API, dashboard, and monitor in separate terminals:
 
-# 8. Inject a controlled memory-pressure event in another terminal
-python -m selfheal.faults memory-pressure --duration 60
-
-# 9. Train models on collected data
-python -m selfheal.train --input data/telemetry.csv
-
-# 10. Score the latest telemetry snapshot
-python -m selfheal.detect --input data/telemetry.csv
-
-# 11. Launch the audit viewer
+```bash
+uvicorn selfheal.api:app --host 127.0.0.1 --port 8080
 streamlit run dashboard/app.py
+python -m selfheal.loop --interval 10
 ```
 
-The demo app exposes:
-- `/health`
-- `/metrics`
-- `/work?iterations=...` for CPU load
-- `/debug/allocate?mb=...&seconds=...` for a bounded memory allocation
+The monitor reads live metrics and audits every observation. Run one cycle from the dashboard’s Infrastructure health tab or with `python -m selfheal.loop --once`. Keep `DRY_RUN=true` for the first pass: the audit records the proposed operation while Kubernetes remains unchanged.
 
-The memory endpoint is intentionally capped. Do not remove the cap or run it against a non-local service.
+### Demonstrate an approved recovery
 
-## Data and labels
+The demo has one replica and a 256 MiB memory limit. With the service port-forward active, inject a capped 24 MiB-at-a-time memory leak:
 
-The collector writes timestamped metric rows. Fault labels are taken from the `--label` argument and are not inferred. For useful supervised labels, collect continuous runs with a known experiment schedule and use `selfheal.dataset.label_future_failures` to create a target based on a future time horizon. Keep experiment IDs in the ground-truth ledger.
-
-## Important limitations to address during the project
-
-1. Prometheus metric names and labels depend on the deployed chart and instrumentation. Validate queries in Prometheus before trusting the collector.
-2. A pod deletion is a Kubernetes control-plane event, not necessarily a service-level failure; measure restart count and availability separately.
-3. Synthetic faults can produce data leakage. Split train/test by experiment run, not by random rows.
-4. A model score is not proof of causality. RCA evidence must cite observed signals and timestamps.
-5. Verification should compare a pre-action baseline with a post-action window and time out to `unresolved`; never mark success merely because an action API call returned 200.
-6. Start with dry-run recovery. Enable real actions only after testing RBAC, cooldowns, idempotency, and rollback behavior.
-
-## Repository map
-
-```text
-.
-├── dashboard/
-├── demo-app/
-├── deploy/
-├── docs/
-├── scripts/
-├── selfheal/
-├── tests/
-└── pyproject.toml
+```bash
+python -m selfheal.faults memory-leak --duration 45
 ```
 
-## Suggested team split
+The monitor detects memory at 90% of the container limit. Its evidence-based diagnosis proposes a rollout restart. The policy requires confidence ≥0.75, permits only target demo-app in the default namespace, enforces a four-replica ceiling and a persisted 120-second cooldown, and the executor checks the target a second time. Any scaling action can only increase replicas, and the executor reads the current replica count before applying it. The dashboard displays the incident, evidence, decision, action and verification result. Low-confidence proposals appear as pending approvals and require a dashboard approval.
 
-- Member 1: cluster, demo workload, telemetry, fault injection
-- Member 2: dataset pipeline, feature engineering, ML evaluation
-- Member 3: RCA context builder, structured LLM adapter, policy engine
-- Member 4: Kubernetes executor, verification, audit dashboard, integration tests
+After reviewing the local-only endpoint and policy, set `DRY_RUN=false` in `.env` and restart the API/monitor to permit the actual Kubernetes patch. The policy does not allow shell actions, arbitrary resource targets or rollback. Verification waits for successful request traffic, reduced 5xx rate and/or lower memory; a Kubernetes API success alone is not considered recovery. The memory leak is capped below the pod limit to leave the monitor time to act.
 
-All members should agree on the incident/action JSON contracts in `docs/contracts.md` before parallel implementation.
+Other bounded fault scenarios are `pod-crash`, `memory-pressure`, and `http-5xx`. HTTP 5xx alone deliberately produces a no-action diagnosis because a restart is not justified by that evidence.
+
+## Dataset acquisition and experiment
+
+Research source assessment, licenses, limitations and preprocessing details: [docs/datasets.md](docs/datasets.md).
+
+Fetch one AIOpsArena case (126 MB compressed), which verifies its Git LFS SHA-256 and resumes partial downloads:
+
+```bash
+python scripts/fetch_datasets.py aiopsarena --scenario single/case1
+python -c 'from selfheal.dataset import prepare_aiopsarena_case; print(prepare_aiopsarena_case("data/raw/aiopsarena/single/case1/Case-1.zip", "data/processed/aiopsarena-single-case1.csv"))'
+python -m selfheal.evaluation --input data/processed/aiopsarena-single-case1.csv --output reports/aiopsarena-case1.json --horizon-samples 12
+```
+
+The selected case contains 27 metric CSVs, three ground-truth intervals, and 2,241 time rows. Its measured cadence is 15 seconds. The bundle also contains large trace and log files; the processor reads only metric CSV members from the ZIP. See [docs/experiments.md](docs/experiments.md) for the actually measured holdout results.
+
+GAIA is a separate labeled anomaly-detection benchmark. The default acquisition fetches only its 12.8 MB metric_detection archive; a streaming converter and source-file grouped holdout are documented in [docs/datasets.md](docs/datasets.md). Its actual group-held-out results are in [docs/experiments.md](docs/experiments.md). It is not combined with AIOpsArena.
+
+GAIA companion metrics, forecast, logs or selected MicroSS subsets can be fetched separately. AIOps Challenge 2020 has a non-commercial-use gate and is not mixed into AIOpsArena data. The datasets have different systems, schemas, licensing and native sampling rates, so cross-source row-wise joins or random row splits are invalid.
+
+To train final artifacts after the leakage-aware evaluation:
+
+```bash
+python -m selfheal.train --input data/processed/aiopsarena-single-case1.csv --horizon-samples 12
+python -m selfheal.detect --input data/processed/aiopsarena-single-case1.csv
+```
+
+Do not treat the single-case benchmark model as calibrated for the live demo. The live predictive score stays unavailable unless the model feature schema matches; train it on labeled telemetry collected from independent local experiment runs.
+
+## Research method and limitations
+
+- Detection compares a supervised logistic baseline and Isolation Forest fitted only on normal training data.
+- Prediction uses Random Forest for a three-minute (12 × 15-second) future-fault target.
+- The single public case uses a purged chronological holdout because there are no independent run IDs. This is within-case evidence only, not cross-run validation.
+- The report includes precision, recall, F1, PR-AUC, false positive rate, false alarms per hour, observed sampling frequency and split metadata. Timing/recovery metrics require real wall-clock experiment records.
+- The measured false-alarm rates are high. These models are research baselines, not safe autonomous triggers. Recovery remains controlled by the explicit policy and confidence threshold.
+- AIOpsArena README describes a general 60-second metric cadence, while this case is actually 15 seconds; preserve cadence from each case.
+- GAIA and AIOps Challenge are not claimed as evaluated until their format-specific preparation and separate experiments are run.
+- Full multi-run Kubernetes fault injection and actual restart verification could not be run in this workspace because Docker, kind, kubectl and Helm are unavailable. The deployment and fault workflows are provided for a host with those tools.
+
+## Tests
+
+```bash
+pip install -e ".[dev]"
+pytest -q
+```
+
+## Project map
+
+- `selfheal/`: collection, dataset preparation, feature engineering, evaluation, training, diagnosis, policy, execution, API and verification
+- `demo-app/` and `deploy/`: bounded test service, Kubernetes manifests and local cluster configuration
+- `dashboard/`: Streamlit incident, health, approval and results viewer
+- `scripts/`: cluster bootstrap and dataset acquisition
+- `docs/`: contracts, dataset assessment, experiment results and demonstration notes

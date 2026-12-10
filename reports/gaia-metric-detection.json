@@ -1,0 +1,49 @@
+{
+  "input": "data/processed/gaia-metric-detection.csv",
+  "rows": 2833638,
+  "experiments": 279,
+  "split_mode": "group_holdout",
+  "split_seed": 42,
+  "test_fraction": 0.25,
+  "sampling_interval_seconds": 300.0,
+  "features": [
+    "value"
+  ],
+  "split": {
+    "train_group_count": 209,
+    "test_group_count": 70,
+    "train_group_ids_sha256": "ebdb805270ee72a952b320593af064e9292a92c847dcde64ab270d5665a96072",
+    "test_group_ids_sha256": "971655c717e675fce3d7832eb2507e30e6e553043fab83a2a04c524f34320608",
+    "train_rows": 2129524,
+    "test_rows": 704114
+  },
+  "anomaly_detection": {
+    "scaled_logistic_baseline": {
+      "status": "measured",
+      "precision": 0.008829695710504255,
+      "recall": 0.9941561891269701,
+      "f1": 0.017503928562520265,
+      "pr_auc": 0.01304614989627813,
+      "false_positive_rate": 0.9022545088028496,
+      "false_alarms_per_hour": 10.827054105634195
+    },
+    "isolation_forest": {
+      "status": "measured",
+      "threshold_quantile": 0.95,
+      "precision": 0.0007874511780269623,
+      "recall": 0.008854258898530193,
+      "f1": 0.001446278003557844,
+      "pr_auc": 0.007182046040174645,
+      "false_positive_rate": 0.09083607385889383,
+      "false_alarms_per_hour": 1.090032886306726
+    }
+  },
+  "failure_prediction": {
+    "status": "not_evaluated",
+    "reason": "This source workflow supports point anomaly labels only"
+  },
+  "limitations": [
+    "Independent source series are held out by experiment ID.",
+    "Detection time and recovery time require wall-clock event and action timestamps and are not inferred from labels."
+  ]
+}

@@ -5,15 +5,20 @@ import json
 from pathlib import Path
 
 import requests
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from .audit import record
 from .collector import QUERIES, query_prometheus
 from .config import AUDIT_PATH, DRY_RUN, LLM_API_KEY, LLM_ENABLED, LLM_MODEL
+from .console import admin, router
 from .loop import POLICY, approve, get_pending, run_once
 from .rca import diagnose
 
 app = FastAPI(title="Self-Heal Control API", version="1.0.0")
+# Refuse other host names, so a web page cannot reach this local API by DNS rebinding.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+app.include_router(router)
 
 
 @app.get("/health")
@@ -79,7 +84,7 @@ def observe():
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-@app.post("/approve/{incident_id}")
+@app.post("/approve/{incident_id}", dependencies=[Depends(admin)])
 def approve_incident(incident_id: str):
     try:
         return approve(incident_id)

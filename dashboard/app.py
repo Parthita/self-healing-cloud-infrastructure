@@ -5,7 +5,6 @@ from pathlib import Path
 import pandas as pd
 import requests
 import streamlit as st
-from live_demo import render as render_live_demo
 
 API = os.getenv("SELFHEAL_API_URL", "http://127.0.0.1:8080").rstrip("/")
 st.set_page_config(page_title="Self-Healing Cloud", page_icon="🛠️", layout="wide")
@@ -28,15 +27,12 @@ cols[1].metric("Execution mode", "DRY RUN" if state.get("dry_run") else "LIVE")
 cols[2].metric("Pending approvals", str(len(pending)))
 cols[3].metric("Audit events", str(len(events)))
 
-with st.expander("What these signals mean", expanded=False):
+with st.expander("What these signals mean", expanded=True):
     st.write("The monitor reads live Prometheus data for the demo service. A diagnosis includes its measured evidence. Policy blocks unknown targets and unsafe actions, applies a cooldown, and requires a person to approve low confidence actions. Verification checks new telemetry after an approved live action.")
     if state.get("errors"):
         st.warning("Some metrics are not available yet. Check Prometheus target status and let the first scrape complete.")
 
-tab_demo, tab_health, tab_incidents, tab_research = st.tabs(["Live demo", "Infrastructure health", "Incidents and approvals", "Experiments"])
-with tab_demo:
-    render_live_demo()
-
+tab_health, tab_incidents, tab_research = st.tabs(["Infrastructure health", "Incidents and approvals", "Experiments"])
 with tab_health:
     mcols = st.columns(3)
     for col, label, key, fmt in [
@@ -52,16 +48,17 @@ with tab_health:
             value = value / (1024 * 1024)
         col.metric(label, "Unavailable" if value is None else format(value, fmt))
     if st.button("Run observation now", type="primary"):
-        response = requests.post(f"{API}/observe", timeout=200)
+        response = requests.post(f"{API}/observe", timeout=120)
         if response.ok:
             st.json(response.json())
             st.rerun()
         st.error(response.text)
     if metrics:
-        st.dataframe(pd.DataFrame([metrics]), width="stretch")
+        st.dataframe(pd.DataFrame([metrics]), use_container_width=True)
 
 with tab_incidents:
     if pending:
+        token = st.text_input("Admin token", type="password")
         for incident_id, incident in pending.items():
             proposal = incident["proposal"]
             with st.expander(f"Approval required · {proposal['action']} · {incident_id}", expanded=True):
@@ -70,7 +67,7 @@ with tab_incidents:
                 st.write("Evidence", proposal.get("evidence"))
                 st.warning("Clicking approve requests the configured action. With DRY_RUN=true, it records a simulated request without changing Kubernetes.")
                 if st.button("Approve this action", key=f"approve-{incident_id}"):
-                    response = requests.post(f"{API}/approve/{incident_id}", timeout=200)
+                    response = requests.post(f"{API}/approve/{incident_id}", headers={"X-Admin-Token": token}, timeout=250)
                     if response.ok:
                         st.success("Approval recorded")
                         st.json(response.json())
@@ -81,7 +78,7 @@ with tab_incidents:
     if events:
         df = pd.DataFrame(events)
         st.subheader("Incident and recovery history")
-        st.dataframe(df, width="stretch", hide_index=True)
+        st.dataframe(df, use_container_width=True, hide_index=True)
 
 with tab_research:
     report = Path("reports/evaluation.json")

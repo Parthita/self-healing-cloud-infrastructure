@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Self-Healing Operations Console</title>
+  <link rel="stylesheet" href="/ui/styles.css">
+</head>
+<body>
+  <header class="status" id="status" data-state="unknown">
+    <div class="status-main">
+      <p class="product">Self-Healing Operations Console: demo-app on Kubernetes</p>
+      <h1 id="headline">Connecting</h1>
+      <p id="subline">Retrieving cluster and monitoring data.</p>
+    </div>
+    <dl class="facts">
+      <div><dt>Available pods</dt><dd id="fact-pods">-</dd></div>
+      <div><dt>Version</dt><dd id="fact-image">-</dd></div>
+      <div><dt>Execution mode</dt><dd id="fact-mode">-</dd></div>
+    </dl>
+  </header>
+
+  <nav aria-label="Views">
+    <button class="tab" data-view="live" aria-current="page">Incident monitor</button>
+    <button class="tab" data-view="policy">Recovery policy</button>
+    <button class="tab" data-view="audit">Audit trail</button>
+  </nav>
+
+  <p class="problem" id="problem" hidden></p>
+
+  <main id="view-live" class="view">
+    <ol class="track" id="track" aria-label="Recovery stages"></ol>
+
+    <div class="columns">
+      <div class="primary">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Request throughput (per second)</h2>
+            <ul class="legend">
+              <li><span class="key ok"></span>Successful <b id="now-ok">-</b></li>
+              <li><span class="key failed"></span>Failed <b id="now-failed">-</b></li>
+            </ul>
+          </div>
+          <div class="chart" id="chart"></div>
+        </section>
+
+        <section class="panel" id="incident" aria-live="polite"></section>
+      </div>
+
+      <aside class="controls">
+        <section class="panel" id="approvals" hidden></section>
+
+        <section class="panel">
+          <h2>Application deployment</h2>
+          <label class="drop" id="drop">
+            <input type="file" id="file" accept=".py">
+            <span id="file-name">Select or drop a Python (.py) file</span>
+          </label>
+          <button class="button main" id="deploy" disabled>Build and deploy</button>
+        </section>
+
+        <section class="panel">
+          <h2>Fault injection</h2>
+          <div class="faults">
+            <button class="button" data-scenario="slow-leak">Gradual memory leak<small>Memory rises over three minutes, to show forecasting</small></button>
+            <button class="button" data-scenario="memory-leak">Memory leak<small>Raises memory usage toward the container limit</small></button>
+            <button class="button" data-scenario="stuck-pool">Connection pool exhaustion<small>Requests fail while resource metrics remain normal</small></button>
+            <button class="button" data-scenario="traffic-spike">Traffic surge<small>Drives CPU usage to saturation</small></button>
+            <button class="button" data-scenario="pods-down">Service outage<small>Removes all running application pods</small></button>
+          </div>
+          <button class="button quiet" id="reset">Reset environment</button>
+        </section>
+        <p class="toast" id="toast" role="status"></p>
+      </aside>
+    </div>
+  </main>
+
+  <main id="view-policy" class="view" hidden>
+    <form id="policy-form" class="panel policy">
+      <h2>Recovery authorisation policy</h2>
+      <p class="hint">Organisation settings may only tighten the built-in safety limits. Changes take effect from the next decision.</p>
+      <table>
+        <thead><tr><th scope="col">Recovery action</th><th scope="col">Automatic</th><th scope="col">Requires approval</th><th scope="col">Blocked</th></tr></thead>
+        <tbody id="action-rows"></tbody>
+      </table>
+      <div class="limits">
+        <label>Minimum diagnosis confidence for automatic action (%)<input type="number" name="min_confidence" min="75" max="100" step="1"><small>75 to 100</small></label>
+        <label>Maximum pods after scaling<input type="number" name="max_replicas" min="1" max="4"><small>1 to 4</small></label>
+        <label>Cooldown between actions (seconds)<input type="number" name="cooldown_seconds" min="120" max="3600" step="10"><small>120 to 3600</small></label>
+        <label>Minimum secondary validation score (%)<input type="number" name="second_opinion_min" min="50" max="95"><small>50 to 95</small></label>
+        <label>If secondary validation is unavailable
+          <select name="when_second_opinion_missing">
+            <option value="proceed">Apply policy rules only</option>
+            <option value="approval">Require approval</option>
+          </select>
+        </label>
+      </div>
+      <div class="save">
+        <label>Modified by<input type="text" name="changed_by" maxlength="80" autocomplete="name" required></label>
+        <label>Administrator token<input type="password" id="policy-token" autocomplete="off" required></label>
+        <button class="button main" type="submit">Save policy</button>
+      </div>
+      <p class="toast" id="policy-message" role="status"></p>
+    </form>
+  </main>
+
+  <main id="view-audit" class="view" hidden>
+    <section class="panel">
+      <h2>Audit trail (most recent first)</h2>
+      <table class="audit"><thead><tr><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Details</th></tr></thead><tbody id="audit-rows"></tbody></table>
+    </section>
+  </main>
+
+  <script src="/ui/app.js"></script>
+</body>
+</html>

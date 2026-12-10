@@ -45,7 +45,6 @@ if (Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object Com
 } else {
     Start-Part 'monitor' $null "$python -m selfheal.loop --interval 5"
 }
-Start-Part 'dashboard' 8501 "$python -m streamlit run dashboard/app.py --server.headless true --server.address 127.0.0.1 --server.port 8501"
 
 Write-Host ''
-Write-Host 'Open http://127.0.0.1:8501 (give it a minute for metrics to appear).'
+Write-Host 'Open http://127.0.0.1:8080 (give it a minute for metrics to appear).'

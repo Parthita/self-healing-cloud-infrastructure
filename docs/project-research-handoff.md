@@ -29,7 +29,7 @@ The generated dataset is [published in this repository](../datasets/local-kubern
 
 ## Measured local result
 
-The local kind smoke trial used a five-second collection interval. It recorded 22 samples: 18 normal and 4 inside the ground-truth memory-leak injection interval. The observed median sampling interval was 5.039 seconds. The injector had a planned duration of 45 seconds but stopped after 16.18 seconds when its configured memory cap returned HTTP 429. Working-set memory ranged from 38,883,328 to 240,947,200 bytes.
+The local kind smoke trial used a five-second collection interval. It recorded 22 samples: 4 normal and 18 labeled `memory-leak` (4 during injection, 14 afterwards while memory stayed high). The observed median sampling interval was 5.039 seconds. The injector had a planned duration of 45 seconds but stopped after 16.18 seconds when its configured memory cap returned HTTP 429. Working-set memory ranged from 38,883,328 to 240,947,200 bytes.
 
 The monitor detected a later sustained high-memory state and proposed a `demo-app` restart with confidence 0.82. Deterministic policy allowed that action. The live rollout replaced the pod, and working-set memory subsequently measured 39,387,136 bytes. A correlated verification retry recorded `healthy`, with 0.509 successful requests/second and zero 5xx. The initial verifier treated an absent 5xx series as missing evidence; the verifier was corrected to interpret that absent series as zero and the retry succeeded.
 

@@ -13,12 +13,19 @@ import pandas as pd
 from .collector import collect
 from .config import GROUND_TRUTH_PATH
 from .faults import run as inject_fault
+from .health import HEALTH_COLUMNS, is_healthy, recovered_at
 
 
 def apply_ground_truth_labels(
     telemetry_path: str, ground_truth_path: str, output_path: str, experiment_id: str
 ) -> dict:
-    """Label samples only when their timestamps overlap a recorded fault interval."""
+    """Label samples from the recorded fault start until its effect has cleared.
+
+    A fault such as a memory leak outlasts the injector, and Prometheus shows it
+    late. If telemetry turns unhealthy after the fault starts, the label runs until
+    the first healthy streak after both that point and the injector's end, or to the
+    end of the trial. Otherwise only the injection interval is labeled.
+    """
     telemetry_file = Path(telemetry_path)
     truth_file = Path(ground_truth_path)
     frame = pd.read_csv(telemetry_file)
@@ -53,6 +60,15 @@ def apply_ground_truth_labels(
         raise ValueError("Telemetry contains invalid timestamps")
     matching_run = frame["experiment_id"].astype(str).eq(experiment_id)
     active_fault = matching_run & timestamps.between(start, end, inclusive="both")
+    if HEALTH_COLUMNS.issubset(frame.columns):
+        run = frame.loc[matching_run].assign(_at=timestamps[matching_run]).sort_values("_at")
+        samples = [(row["_at"], is_healthy(row)) for row in run.to_dict("records")]
+        impacted = next((at for at, healthy in samples if at >= start and not healthy), None)
+        if impacted is not None:
+            recovered = recovered_at(samples, max(impacted, end))
+            active_fault = matching_run & (timestamps >= start)
+            if recovered is not None:
+                active_fault &= timestamps < recovered
     if "fault_label" not in frame.columns:
         frame["fault_label"] = "normal"
     frame.loc[matching_run, "fault_label"] = "normal"

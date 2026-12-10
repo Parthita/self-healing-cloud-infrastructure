@@ -1,0 +1,33 @@
+# Steady user traffic, so failures and recovery are visible without port-forwards.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: loadgen
+  template:
+    metadata:
+      labels:
+        app: loadgen
+    spec:
+      containers:
+        - name: loadgen
+          image: selfheal-demo:0.1
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              import time, urllib.request
+              while True:
+                  try:
+                      urllib.request.urlopen("http://demo-app:8000/work?iterations=1000", timeout=3).read()
+                  except Exception:
+                      pass
+                  time.sleep(0.5)
+          resources:
+            limits:
+              cpu: 100m
+              memory: 64Mi

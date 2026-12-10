@@ -6,8 +6,8 @@
   "observed_injection_duration_seconds": 16.179182,
   "sample_count": 22,
   "label_counts": {
-    "normal": 18,
-    "memory-leak": 4
+    "normal": 4,
+    "memory-leak": 18
   },
   "median_sample_interval_seconds": 5.039388,
   "memory_bytes_min": 38883328,
@@ -15,7 +15,7 @@
   "missing_5xx_samples": 22,
   "source": "locally generated Prometheus telemetry from kind; no public data mixed in",
   "notes": [
-    "The injector stopped when the bounded memory endpoint returned HTTP 429; interval ground truth records the actual injection period.",
+    "The injector stopped when the bounded memory endpoint returned HTTP 429; interval ground truth records the actual injection period. Sample labels extend past it while the effect persists.",
     "One smoke trial is not enough for model training or statistical claims."
   ]
 }

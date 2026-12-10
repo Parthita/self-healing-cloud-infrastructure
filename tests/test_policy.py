@@ -2,6 +2,10 @@ from selfheal.policy import PolicyEngine
 from selfheal.rca import RecoveryProposal
 
 
+def engine_without_history():
+    return PolicyEngine(state_path="data/test-never-written.json")
+
+
 def proposal(confidence=0.9, action="restart", target="demo-app"):
     return RecoveryProposal(
         cause="test", evidence=["test signal"], confidence=confidence,
@@ -9,7 +13,7 @@ def proposal(confidence=0.9, action="restart", target="demo-app"):
     )
 
 def test_high_confidence_allowlisted_action_passes():
-    result = PolicyEngine().evaluate(proposal())
+    result = engine_without_history().evaluate(proposal())
     assert result.allowed
 
 
@@ -20,33 +24,38 @@ def test_environment_policy_cannot_weaken_hard_limits(tmp_path):
     assert engine.cooldown_seconds == 120
 
 def test_low_confidence_requires_approval():
-    result = PolicyEngine().evaluate(proposal(confidence=0.2))
+    result = engine_without_history().evaluate(proposal(confidence=0.2))
     assert not result.allowed
     assert result.requires_approval
-    assert PolicyEngine().evaluate(proposal(confidence=0.2), human_approved=True).allowed
+    assert engine_without_history().evaluate(proposal(confidence=0.2), human_approved=True).allowed
 
 def test_unknown_target_is_rejected():
-    result = PolicyEngine().evaluate(proposal(target="kube-system"))
+    result = engine_without_history().evaluate(proposal(target="kube-system"))
     assert not result.allowed
 
 
 def test_rollback_is_never_allowed_without_revision_policy():
-    result = PolicyEngine().evaluate(proposal(action="rollback"))
+    result = engine_without_history().evaluate(proposal(action="rollback"))
     assert not result.allowed
     assert "disabled" in result.reason
+
+
+def test_rollback_needs_a_known_good_image(tmp_path):
+    engine = PolicyEngine(state_path=tmp_path / "policy.json")
+    assert engine.evaluate(proposal(action="rollback"), rollback_available=True).allowed
 
 
 def test_scale_respects_replica_ceiling():
     item = proposal(action="scale")
     item.replicas = 5
-    result = PolicyEngine().evaluate(item, current_replicas=2)
+    result = engine_without_history().evaluate(item, current_replicas=2)
     assert not result.allowed
 
 
 def test_scale_down_is_blocked():
     item = proposal(action="scale")
     item.replicas = 1
-    result = PolicyEngine().evaluate(item, current_replicas=2)
+    result = engine_without_history().evaluate(item, current_replicas=2)
     assert not result.allowed
 
 

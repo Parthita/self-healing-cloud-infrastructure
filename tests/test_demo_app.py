@@ -1,3 +1,4 @@
+import asyncio
 import importlib.util
 from functools import lru_cache
 from pathlib import Path
@@ -17,7 +18,7 @@ def load_demo():
 
 def test_demo_health_and_bounded_memory_fault():
     module = load_demo()
-    assert module.health() == {"status": "ok"}
+    assert asyncio.run(module.health()) == {"status": "ok"}
     response = module.leak(mb=1)
     assert response["retained_mb"] <= module.MAX_LEAK_MB
 

@@ -81,7 +81,7 @@ feed deterministic threshold and pattern checks. A memory-trend estimator can
 warn about gradual growth. When a signal is detected, the monitor builds a
 small incident packet and asks an OpenAI-compatible LLM for an evidence-backed
 cause and proposed action. A deterministic policy layer checks the action
-before a typed Kubernetes executor can restart, scale up, or conditionally roll
+before a typed Kubernetes executor can restart, scale up or back to one pod, or conditionally roll
 back the demo Deployment. Prometheus telemetry verifies recovery, and decisions
 are written to an audit log.
 
@@ -142,7 +142,7 @@ execution, verification, and audit.
    actions have a 120-second minimum cooldown. A second-opinion model may
    question or hold an action; it cannot authorize an action that policy blocks.
 7. **Execute:** the Kubernetes Python client acts only on the demo app in the
-   configured namespace. Supported actions include restart, bounded scale-up,
+   configured namespace. Supported actions include restart, bounded scale-up and idle scale-down,
    and rollback to a recorded known-good image when an eligible recent release
    exists. Dry-run is the default.
 8. **Verify and audit:** after an action, the verifier waits for the change to
@@ -221,10 +221,11 @@ groups (62 rows).
 |---|---:|---:|---:|---:|---:|
 | Logistic anomaly baseline | 0.571 | 0.267 | 0.364 | 0.188 | 134.05 |
 | Isolation Forest anomaly detector | 0.200 | 0.033 | 0.057 | 0.125 | 89.37 |
-| Random Forest, next 3 samples | 0.800 | 0.216 | 0.340 | 0.080 | 57.20 |
+| Random Forest, next 3 samples | 0.857 | 0.462 | 0.600 | 0.053 | 37.63 |
 
-The Random Forest’s 0.80 precision must be read with its 0.216 recall: it
-misses most labeled failures. The low recall and high false-alarm rates make
+The Random Forest is scored on the 32 test rows taken outside a fault (13
+followed by one). Its 0.857 precision must be read with its 0.462 recall: it
+misses more than half of the coming failures. The low recall and high false-alarm rates make
 these models unsuitable as autonomous recovery triggers. The test set is small
 and comes from one fixed grouped split, so scores are exploratory.
 
@@ -234,7 +235,8 @@ and comes from one fixed grouped split, so scores are exploratory.
 three event intervals. A chronological, purged split is used because this is a
 single case. At the evaluated thresholds, Isolation Forest and the future
 failure Random Forest each had 1.0 recall but also 1.0 false-positive rate
-(precision 0.045 and 0.057 respectively). Logistic regression had 0.076
+(precision 0.045 and 0.057 respectively; the prediction figure was
+computed before the prediction-label fix of 11 December 2026 and not re-run since). Logistic regression had 0.076
 precision, 0.500 recall, and 0.284 false-positive rate. These are poor alert
 operating points; the models flag too many normal samples.
 
@@ -485,8 +487,8 @@ datasets/local-kubernetes/dec11-live-trials/model-evaluation.json
 ```
 
 Say that the local evaluation uses an experiment-group holdout (18 train
-runs, six test runs, 62 test rows). The Random Forest has 0.80 precision but
-0.216 recall; it misses most labeled faults. Isolation Forest recall is 0.033.
+runs, six test runs, 62 test rows). The Random Forest has 0.857 precision but
+0.462 recall on the 32 rows outside a fault; it misses more than half. Isolation Forest recall is 0.033.
 These are preliminary results, and neither local fitted model currently
 controls the live loop. The live demo’s “predict” element is a straight-line
 memory trend, not the trained model.

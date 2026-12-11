@@ -52,6 +52,12 @@
         <section class="panel" id="approvals" hidden></section>
 
         <section class="panel">
+          <h2>Operator access</h2>
+          <p class="hint">Needed to deploy, inject a fault or reset.</p>
+          <input type="password" id="admin-token" placeholder="Administrator token" aria-label="Administrator token" autocomplete="off">
+        </section>
+
+        <section class="panel">
           <h2>Application deployment</h2>
           <p class="hint">A faulty release should be undone. <span class="fix rollback">Expected: Rollback</span></p>
           <label class="drop" id="drop">

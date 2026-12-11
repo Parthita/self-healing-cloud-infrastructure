@@ -39,8 +39,8 @@ The fixed experiment-group holdout trains on 18 runs (255 rows) and tests on
 six runs (62 rows). Logistic anomaly detection measured 0.571 precision,
 0.267 recall, and 0.188 false-positive rate. Isolation Forest measured 0.200
 precision, 0.033 recall, and 0.125 false-positive rate. The Random Forest
-three-sample (about 15-second) failure predictor measured 0.800 precision,
-0.216 recall, and 0.080 false-positive rate. Those scores come from one small,
+three-sample (about 15-second) failure predictor measured 0.857 precision,
+0.462 recall, and 0.053 false-positive rate on the 32 test rows taken outside a fault. Those scores come from one small,
 fixed split and should not be treated as stable performance estimates. The
 offline models are not connected to live recovery; the live controller uses
 thresholds and a short-range memory trend before LLM diagnosis and policy.

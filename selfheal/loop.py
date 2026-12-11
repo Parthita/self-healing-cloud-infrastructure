@@ -30,7 +30,8 @@ from .org_policy import OrgPolicy
 from .org_policy import load as load_org_policy
 from .policy import PolicyDecision, PolicyEngine
 from .rca import RecoveryProposal, diagnose
-from .release import recent_release, settling
+from .release import generation, recent_release, settling
+from .scaling import sustained_low_load
 from .verify import verify_recovery
 
 REPLICAS_QUERY = 'sum(kube_deployment_status_replicas_available{namespace="default",deployment="demo-app"})'
@@ -93,14 +94,20 @@ def log_signals(logs: list[str]) -> list[str]:
     return [f"{len(hits)} warning or error {noun} in the application logs"] if hits else []
 
 
-def _save_pending(incident_id: str, proposal: dict, signals: dict) -> None:
+def _save_pending(incident_id: str, proposal: dict, signals: dict) -> tuple[str, bool]:
+    """Keep one open request per action. Returns its ID and whether it is new."""
     path = Path(PENDING_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
-    pending = json.loads(path.read_text()) if path.exists() else {}
-    # One open request per action: repeated cycles must not pile up approvals.
+    pending = get_pending()
+    same = (proposal["action"], proposal["replicas"])
+    # The same request keeps its ID, so it can still be approved after later cycles.
+    existing = next((key for key, item in pending.items()
+                     if (item["proposal"]["action"], item["proposal"]["replicas"]) == same), None)
+    created = pending[existing]["created_at"] if existing else datetime.now(UTC).isoformat()
     pending = {key: item for key, item in pending.items() if item["proposal"]["action"] != proposal["action"]}
-    pending[incident_id] = {"proposal": proposal, "signals": signals, "created_at": datetime.now(UTC).isoformat()}
+    pending[existing or incident_id] = {"proposal": proposal, "signals": signals, "created_at": created}
     path.write_text(json.dumps(pending, indent=2) + "\n", encoding="utf-8")
+    return existing or incident_id, existing is None
 
 
 def get_pending() -> dict:
@@ -109,6 +116,7 @@ def get_pending() -> dict:
 
 
 def _run_once(mode: str) -> dict:
+    seen = generation()  # A reset or release from here on makes this cycle stale.
     metrics = observe()
     # The reactive baseline is alert-only: no prediction, diagnosis or action.
     reactive = mode == "reactive"
@@ -123,7 +131,11 @@ def _run_once(mode: str) -> dict:
     arm = {"mode": mode, "dry_run": DRY_RUN}
     record("telemetry_observed", {**arm, "metrics": metrics, "anomaly_reasons": reasons}, AUDIT_PATH)
     if not reasons:
-        return {"healthy": True, "metrics": metrics, "anomaly_reasons": []}
+        result = {"healthy": True, "metrics": metrics, "anomaly_reasons": []}
+        scaled = None if reactive else _scale_back(metrics)
+        if scaled:
+            result["scale_down"] = scaled
+        return result
     incident_id = str(uuid.uuid4())
     incident = {"incident_id": incident_id, "observed_at": datetime.now(UTC).isoformat(),
                 "metrics": metrics, "memory_limit_bytes": MEMORY_LIMIT, "memory_alert_ratio": MEMORY_ALERT_RATIO,
@@ -147,40 +159,115 @@ def _run_once(mode: str) -> dict:
     key = (tuple(reasons[:metric_reasons]), len(reasons) > metric_reasons, urgency, release["image"] if release else None)
     proposal = _reuse("diagnosis", key, lambda: diagnose(incident))
     record("diagnosis", {"incident_id": incident_id, "source": proposal.diagnosis_source, "model": proposal.model, **proposal.model_dump()}, AUDIT_PATH)
-    replicas = current_replicas() if proposal.action == "scale" else 1
-    decision = POLICY.evaluate(proposal, current_replicas=replicas, rollback_available=release is not None)
-    if DECIDER_ENABLED and decision.allowed:
+    opinion = None
+    # A preliminary check, so the second model is only asked about permitted actions.
+    if DECIDER_ENABLED and _evaluate(proposal).allowed:
         opinion = _reuse("review", (*key, proposal.action), lambda: review(incident, proposal))
         record("decision_review", {"incident_id": incident_id, **opinion}, AUDIT_PATH)
-        try:
-            org = load_org_policy()
-        except ValueError:
-            org = OrgPolicy()  # The policy engine has already failed closed on this.
-        if opinion["status"] == "unavailable":
-            if org.when_second_opinion_missing == "approval":
-                decision = PolicyDecision(False, True, "Secondary validation unavailable; approval required")
-        elif opinion["probability"] < org.second_opinion_min:
-            decision = PolicyDecision(False, True, "Secondary validation did not support this action; approval required")
-    record("policy_decision", {"incident_id": incident_id, **decision.__dict__}, AUDIT_PATH)
+
+    # Only the decision and the action are serialised. Diagnosis happened before
+    # this and verification follows it, so neither blocks an operator's approval.
+    execution = None
+    with control_lock():
+        if settling() or generation() != seen:
+            decision = PolicyDecision(False, False, "Environment changed during analysis; observing again")
+        else:
+            decision = _second_opinion(_evaluate(proposal), opinion)
+        record("policy_decision", {"incident_id": incident_id, **decision.__dict__}, AUDIT_PATH)
+        if decision.requires_approval:
+            _save_pending(incident_id, proposal.model_dump(), metrics)
+        elif decision.allowed:
+            execution = _carry_out(incident_id, proposal)
+
     result = {"healthy": False, **incident, "proposal": proposal.model_dump(), "decision": decision.__dict__}
     notify.detected(incident, proposal, decision)
     if decision.requires_approval:
-        _save_pending(incident_id, proposal.model_dump(), metrics)
         result["approval_required"] = True
+    if execution is None:
         return result
-    if not decision.allowed:
-        return result
-    execution = execute(proposal.action, proposal.target, proposal.replicas)
-    record("execution", {"incident_id": incident_id, **execution}, AUDIT_PATH)
-    if not execution.get("dry_run"):
-        POLICY.mark_executed(proposal.target)
     result["execution"] = execution
     if execution.get("rolled_back_from"):
         suggest.request(incident_id, execution["rolled_back_from"], proposal.cause, incident["logs"])
-    result["verification"] = {"verified": False, "status": "not_run_dry_run"} if DRY_RUN else verify_recovery(metrics, settle_seconds=SETTLE_SECONDS)
-    record("verification", {"incident_id": incident_id, **result["verification"]}, AUDIT_PATH)
+    result["verification"] = _verify(incident_id, metrics)
     notify.report(incident_id, proposal, execution, result["verification"], incident["observed_at"])
     return result
+
+
+def _evaluate(proposal: RecoveryProposal, human_approved: bool = False) -> PolicyDecision:
+    replicas = current_replicas() if proposal.action == "scale" else 1
+    scale_down = proposal.action == "scale" and proposal.replicas < replicas
+    return POLICY.evaluate(proposal, current_replicas=replicas, human_approved=human_approved,
+                           rollback_available=recent_release() is not None,
+                           sustained_idle=scale_down and sustained_low_load() is not None)
+
+
+def _second_opinion(decision: PolicyDecision, opinion: dict | None) -> PolicyDecision:
+    """The second model can hold back an allowed action, never permit one."""
+    if opinion is None or not decision.allowed:
+        return decision
+    try:
+        org = load_org_policy()
+    except ValueError:
+        org = OrgPolicy()  # The policy engine has already failed closed on this.
+    if opinion["status"] == "unavailable":
+        if org.when_second_opinion_missing == "approval":
+            return PolicyDecision(False, True, "Secondary validation unavailable; approval required")
+    elif opinion["probability"] < org.second_opinion_min:
+        return PolicyDecision(False, True, "Secondary validation did not support this action; approval required")
+    return decision
+
+
+def _carry_out(incident_id: str, proposal: RecoveryProposal) -> dict:
+    """Run a permitted action. The caller holds the control lock."""
+    scale_down = proposal.action == "scale" and proposal.replicas < current_replicas()
+    options = {"scale_down": True} if scale_down else {}
+    execution = execute(proposal.action, proposal.target, proposal.replicas, **options)
+    record("execution", {"incident_id": incident_id, **execution}, AUDIT_PATH)
+    if not execution.get("dry_run"):
+        POLICY.mark_executed(proposal.target)
+    return execution
+
+
+def _verify(incident_id: str, baseline: dict) -> dict:
+    verification = ({"verified": False, "status": "not_run_dry_run"} if DRY_RUN
+                    else verify_recovery(baseline, settle_seconds=SETTLE_SECONDS))
+    record("verification", {"incident_id": incident_id, **verification}, AUDIT_PATH)
+    return verification
+
+
+def _scale_back(metrics: dict) -> dict | None:
+    """Return to one pod once the extra capacity has been idle long enough."""
+    if metrics.get("replicas_available", 0) <= 1:
+        return None
+    evidence = sustained_low_load()
+    if evidence is None:
+        return None
+    seen = generation()
+    proposal = RecoveryProposal(
+        cause="Load has stayed low, so the added pods are no longer needed", evidence=evidence,
+        confidence=0.9, action="scale", target="demo-app", replicas=1,
+        rationale="Return to one pod, then verify that requests are still served.", diagnosis_source="rules",
+    )
+    incident_id = str(uuid.uuid4())
+    execution = None
+    with control_lock():
+        if settling() or generation() != seen:
+            return None
+        decision = _evaluate(proposal)
+        # Cooldown or a blocked action: stay quiet and look again later.
+        if not decision.allowed and not decision.requires_approval:
+            return None
+        if decision.requires_approval:
+            incident_id, new = _save_pending(incident_id, proposal.model_dump(), metrics)
+            if not new:
+                return {"incident_id": incident_id, "approval_required": True}
+        record("diagnosis", {"incident_id": incident_id, "source": "rules", **proposal.model_dump()}, AUDIT_PATH)
+        record("policy_decision", {"incident_id": incident_id, **decision.__dict__}, AUDIT_PATH)
+        if decision.allowed:
+            execution = _carry_out(incident_id, proposal)
+    if execution is None:
+        return {"incident_id": incident_id, "approval_required": True}
+    return {"incident_id": incident_id, "execution": execution, "verification": _verify(incident_id, metrics)}
 
 
 def run_once(mode: str = MONITOR_MODE) -> dict:
@@ -188,43 +275,31 @@ def run_once(mode: str = MONITOR_MODE) -> dict:
         raise ValueError(f"Unknown monitor mode: {mode}")
     if settling():
         return {"healthy": None, "settling_after_reset": True}
-    # API and monitor may be separate processes; hold one transaction lock so
-    # two incidents cannot race policy evaluation/cooldown/action updates.
-    with control_lock():
-        return _run_once(mode)
-
-
-def _approve(incident_id: str) -> dict:
-    pending = get_pending()
-    if incident_id not in pending:
-        raise KeyError("No pending incident with that ID")
-    entry = pending[incident_id]
-    proposal = RecoveryProposal.model_validate(entry["proposal"])
-    replicas = current_replicas() if proposal.action == "scale" else 1
-    decision = POLICY.evaluate(proposal, current_replicas=replicas, human_approved=True,
-                               rollback_available=recent_release() is not None)
-    record("human_approval", {"incident_id": incident_id, "proposal": proposal.model_dump(), "decision": decision.__dict__}, AUDIT_PATH)
-    if not decision.allowed:
-        raise PermissionError(decision.reason)
-    execution = execute(proposal.action, proposal.target, proposal.replicas)
-    record("execution", {"incident_id": incident_id, **execution}, AUDIT_PATH)
-    if not execution.get("dry_run"):
-        POLICY.mark_executed(proposal.target)
-    if execution.get("rolled_back_from"):
-        suggest.request(incident_id, execution["rolled_back_from"], proposal.cause, proposal.evidence)
-    verification = {"verified": False, "status": "not_run_dry_run"} if DRY_RUN else verify_recovery(entry["signals"], settle_seconds=SETTLE_SECONDS)
-    record("verification", {"incident_id": incident_id, **verification}, AUDIT_PATH)
-    notify.report(incident_id, proposal, execution, verification, entry.get("created_at"))
-    pending.pop(incident_id)
-    Path(PENDING_PATH).write_text(json.dumps(pending, indent=2) + "\n", encoding="utf-8")
-    return {"incident_id": incident_id, "decision": decision.__dict__, "execution": execution, "verification": verification}
+    return _run_once(mode)
 
 
 def approve(incident_id: str) -> dict:
     if MONITOR_MODE == "reactive":
         raise PermissionError("Recovery is disabled in the reactive baseline mode")
+    # The lock covers checking, acting and closing the request, so it runs only once.
     with control_lock():
-        return _approve(incident_id)
+        pending = get_pending()
+        if incident_id not in pending:
+            raise KeyError("No pending incident with that ID")
+        entry = pending[incident_id]
+        proposal = RecoveryProposal.model_validate(entry["proposal"])
+        decision = _evaluate(proposal, human_approved=True)
+        record("human_approval", {"incident_id": incident_id, "proposal": proposal.model_dump(), "decision": decision.__dict__}, AUDIT_PATH)
+        if not decision.allowed:
+            raise PermissionError(decision.reason)
+        execution = _carry_out(incident_id, proposal)
+        pending.pop(incident_id)
+        Path(PENDING_PATH).write_text(json.dumps(pending, indent=2) + "\n", encoding="utf-8")
+    if execution.get("rolled_back_from"):
+        suggest.request(incident_id, execution["rolled_back_from"], proposal.cause, proposal.evidence)
+    verification = _verify(incident_id, entry["signals"])
+    notify.report(incident_id, proposal, execution, verification, entry.get("created_at"))
+    return {"incident_id": incident_id, "decision": decision.__dict__, "execution": execution, "verification": verification}
 
 
 def run_forever(interval: int, mode: str = MONITOR_MODE) -> None:

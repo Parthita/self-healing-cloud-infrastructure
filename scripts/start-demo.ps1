@@ -60,6 +60,9 @@ if (Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object Com
     Start-Part 'monitor' $null "$python -m selfheal.loop --interval 5"
 }
 
+$tokenSet = $env:POLICY_ADMIN_TOKEN -or ((Test-Path .env) -and (Select-String -Path .env -Pattern '^POLICY_ADMIN_TOKEN=\s*\S' -Quiet))
+if (-not $tokenSet) { Write-Warning 'Set POLICY_ADMIN_TOKEN in .env: the console needs it to deploy, inject faults and reset.' }
+
 Write-Host ''
 Write-Host 'Console:    http://127.0.0.1:8080 (give it a minute for metrics to appear)'
 Write-Host 'Storefront: http://127.0.0.1:8081'

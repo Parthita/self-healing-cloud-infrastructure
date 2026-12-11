@@ -4,7 +4,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import ClassVar
 
-from .config import COOLDOWN_SECONDS, MAX_REPLICAS, MIN_CONFIDENCE
+from .config import (
+    COOLDOWN_SECONDS,
+    MAX_REPLICAS,
+    MIN_CONFIDENCE,
+    SCALE_DOWN_COOLDOWN_SECONDS,
+)
 from .org_policy import ActionModes, OrgPolicy, load
 from .rca import RecoveryProposal
 
@@ -37,7 +42,7 @@ class PolicyEngine:
             # A removed state file is a deliberate reset, also for a running monitor.
             self.last_action_at = {}
 
-    def evaluate(self, proposal: RecoveryProposal, current_replicas: int = 1, human_approved: bool = False, rollback_available: bool = False) -> PolicyDecision:
+    def evaluate(self, proposal: RecoveryProposal, current_replicas: int = 1, human_approved: bool = False, rollback_available: bool = False, sustained_idle: bool = False) -> PolicyDecision:
         self._reload_state()
         # Read on every decision, so a saved change applies without a restart.
         try:
@@ -57,9 +62,14 @@ class PolicyEngine:
         if mode == "blocked":
             return PolicyDecision(False, False, f"Blocked by organisation policy: {proposal.action}")
         if proposal.action == "scale":
-            if proposal.replicas <= current_replicas:
-                return PolicyDecision(False, False, "Scale-down and no-op replica changes are disabled")
-            if current_replicas >= max_replicas or proposal.replicas > max_replicas:
+            if proposal.replicas == current_replicas:
+                return PolicyDecision(False, False, "No-op replica changes are disabled")
+            if proposal.replicas < current_replicas:
+                # Measured idleness is required; a diagnosis alone cannot remove pods.
+                if not sustained_idle or proposal.replicas != 1:
+                    return PolicyDecision(False, False, "Scale-down is allowed only to one pod after sustained low load")
+                cooldown_seconds = max(cooldown_seconds, SCALE_DOWN_COOLDOWN_SECONDS)
+            elif current_replicas >= max_replicas or proposal.replicas > max_replicas:
                 return PolicyDecision(False, False, "Replica ceiling reached")
         previous = self.last_action_at.get(proposal.target)
         now = datetime.now(UTC)

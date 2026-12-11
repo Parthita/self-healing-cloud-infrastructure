@@ -19,3 +19,4 @@ reports/*.json
 .DS_Store
 data/builds/
 data/quiet_until
+data/generation

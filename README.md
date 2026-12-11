@@ -112,7 +112,7 @@ Settings live in `.env`, which Git ignores. Never commit keys. Restart the API a
 | `LLM_ENABLED`, `LLM_API_KEY` | off, empty | AI diagnosis |
 | `LLM_MODEL` | `meta/muse-ember-1.1:free` | Any OpenAI-compatible model; set `LLM_BASE_URL` for another provider |
 | `DECIDER_ENABLED` | `false` | Secondary validation, using the same key |
-| `POLICY_ADMIN_TOKEN` | empty | Required to change the policy or approve an action |
+| `POLICY_ADMIN_TOKEN` | empty | Required to deploy, inject a fault, reset, approve an action or change the policy |
 | `MONITOR_MODE` | `selfheal` | `reactive` raises alerts only |
 | `GCHAT_WEBHOOK_URL` | empty | Post alerts and recovery reports to a Google Chat space |
 
@@ -125,9 +125,9 @@ To try diagnosis without a cluster, start the API, open <http://127.0.0.1:8080/d
 | Control | Limit |
 |---|---|
 | Target | Only the `demo-app` Deployment in the `default` namespace |
-| Actions | Restart, scale up, rollback to a recorded healthy demo image |
+| Actions | Restart, scale up, scale back to one pod, rollback to a recorded healthy demo image |
 | Confidence for automatic action | At least 75% |
-| Replicas | At most 4; scale-down is disabled |
+| Replicas | At most 4. Back to 1 only after five minutes of measured low load, at least 300 seconds after the last action |
 | Cooldown | At least 120 seconds between actions |
 | Verification | New telemetry must show recovery; a successful API call is not enough |
 | Audit | Every detection, diagnosis, decision, action and policy change is logged |
@@ -176,9 +176,9 @@ On a single holdout of six runs (62 samples):
 |---|---:|---:|---:|
 | Logistic anomaly baseline | 0.571 | 0.267 | 0.188 |
 | Isolation Forest | 0.200 | 0.033 | 0.125 |
-| Random Forest predictor (about 15 s ahead) | 0.800 | 0.216 | 0.080 |
+| Random Forest predictor (about 15 s ahead) | 0.857 | 0.462 | 0.053 |
 
-These are exploratory figures from one small split. The models miss most faults and do not drive live recovery.
+The predictor is scored only on the 32 test samples taken outside a fault (13 followed by one). These are exploratory figures from one small split. The models miss most faults and do not drive live recovery.
 
 [datasets/synthetic-demo](datasets/synthetic-demo/README.md) is **simulated data** for charts and code demonstrations only. Never report it as cluster measurement.
 
@@ -204,7 +204,7 @@ An earlier 22-row single trial is in [datasets/local-kubernetes/memory-leak-smok
 - One demo service on one machine, not a multi-service application.
 - No retrieval-augmented generation or incident history, Loki, OpenTelemetry or node-failure scenario.
 - No matched reactive trials yet, and no reportable MTTD, MTTR, recovery rate or RCA accuracy.
-- `label_future_failures` also marks samples already inside a fault as prediction targets; fix it before training on local data.
+- The AIOpsArena prediction figures were computed before the prediction-label fix of 11 December 2026 and not re-run since.
 
 ## Tests
 

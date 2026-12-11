@@ -13,6 +13,7 @@ from pathlib import Path
 from .audit import record
 from .collector import QUERIES, query_prometheus
 from .config import AUDIT_PATH, NAMESPACE
+from .coordination import control_lock
 from .health import is_healthy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,7 @@ BASE_IMAGE = "selfheal-demo:0.1"
 CLUSTER = "selfheal"
 RECENT_SECONDS = 900
 QUIET_PATH = Path("data/quiet_until")
+GENERATION_PATH = Path("data/generation")
 QUIET_SECONDS = 75  # Readings from before a reset linger for about a minute.
 MAX_CODE_BYTES = 200_000
 
@@ -28,6 +30,16 @@ MAX_CODE_BYTES = 200_000
 def settling() -> bool:
     """True just after a reset, while old readings could still trigger an action."""
     return QUIET_PATH.exists() and time.time() < float(QUIET_PATH.read_text())
+
+
+def generation() -> str:
+    """Changes with every release and reset, so older analysis can be discarded."""
+    return GENERATION_PATH.read_text() if GENERATION_PATH.exists() else ""
+
+
+def _new_generation() -> None:
+    GENERATION_PATH.parent.mkdir(parents=True, exist_ok=True)
+    GENERATION_PATH.write_text(uuid.uuid4().hex)
 
 
 def read_state() -> dict:
@@ -93,43 +105,45 @@ def deploy_code(code: str, filename: str = "app.py") -> dict:
     (build / "app.py").write_text(code, encoding="utf-8")
     shutil.copy(ROOT / "demo-app" / "Dockerfile", build / "Dockerfile")
 
-    previous = current_image()
-    state = read_state()
-    # Only an image that is serving well may become the rollback target.
-    good = previous if _service_is_healthy() else state.get("known_good_image")
     _run("docker", "build", "-t", tag, str(build))
     _run(kind, "load", "docker-image", tag, "--name", CLUSTER)
-    QUIET_PATH.unlink(missing_ok=True)
-    set_image(tag)
-    release = {
-        "current_image": tag,
-        "known_good_image": good,
-        "deployed_at": datetime.now(UTC).isoformat(),
-        "filename": Path(filename).name,
-    }
-    _write_state(release)
+    # The slow build is over; switching images must not interleave with a recovery.
+    with control_lock():
+        previous = current_image()
+        # Only an image that is serving well may become the rollback target.
+        good = previous if _service_is_healthy() else read_state().get("known_good_image")
+        _new_generation()
+        QUIET_PATH.unlink(missing_ok=True)
+        set_image(tag)
+        release = {
+            "current_image": tag,
+            "known_good_image": good,
+            "deployed_at": datetime.now(UTC).isoformat(),
+            "filename": Path(filename).name,
+        }
+        _write_state(release)
     record("release_deployed", release, AUDIT_PATH)
     return release
 
 
 def reset() -> None:
     """Return to one pod of the original image with normal traffic and clean state."""
-    from datetime import datetime as now
-
     from .executor import apps_api
 
-    QUIET_PATH.parent.mkdir(parents=True, exist_ok=True)
-    QUIET_PATH.write_text(str(time.time() + QUIET_SECONDS))
-    set_image(BASE_IMAGE)
-    api = apps_api()
-    api.patch_namespaced_deployment_scale("demo-app", NAMESPACE, {"spec": {"replicas": 1}})
-    # A restart clears leaked memory or stuck connections, and ends any traffic spike.
-    stamp = {"spec": {"template": {"metadata": {"annotations": {"selfheal/resetAt": now.now(UTC).isoformat()}}}}}
-    for name in ("demo-app", "loadgen"):
-        api.patch_namespaced_deployment(name, NAMESPACE, stamp)
-    for path in (STATE_PATH, Path("data/pending_approvals.json"), Path("data/policy_state.json")):
-        path.unlink(missing_ok=True)
-    record("demo_reset", {"image": BASE_IMAGE}, AUDIT_PATH)
+    with control_lock():
+        _new_generation()
+        QUIET_PATH.parent.mkdir(parents=True, exist_ok=True)
+        QUIET_PATH.write_text(str(time.time() + QUIET_SECONDS))
+        set_image(BASE_IMAGE)
+        api = apps_api()
+        api.patch_namespaced_deployment_scale("demo-app", NAMESPACE, {"spec": {"replicas": 1}})
+        # A restart clears leaked memory or stuck connections, and ends any traffic spike.
+        stamp = {"spec": {"template": {"metadata": {"annotations": {"selfheal/resetAt": datetime.now(UTC).isoformat()}}}}}
+        for name in ("demo-app", "loadgen"):
+            api.patch_namespaced_deployment(name, NAMESPACE, stamp)
+        for path in (STATE_PATH, Path("data/pending_approvals.json"), Path("data/policy_state.json")):
+            path.unlink(missing_ok=True)
+        record("demo_reset", {"image": BASE_IMAGE}, AUDIT_PATH)
 
 
 if __name__ == "__main__":

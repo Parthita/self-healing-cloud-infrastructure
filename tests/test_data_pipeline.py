@@ -10,7 +10,13 @@ def test_future_labels_do_not_cross_experiment_boundary():
         "experiment_id": ["a", "a", "b", "b"],
     })
     labels = label_future_failures(frame, horizon_samples=2)
-    assert labels.tolist() == [0, 0, 1, 0]
+    assert labels.fillna(-1).tolist() == [0, 0, 1, -1]
+
+
+def test_samples_inside_a_fault_are_masked_not_positive():
+    frame = pd.DataFrame({"fault_label": ["normal", "normal", "memory", "memory", "memory", "normal"]})
+    labels = label_future_failures(frame, horizon_samples=1)
+    assert labels.fillna(-1).tolist() == [0, 1, -1, -1, -1, 0]
 
 
 def test_feature_history_resets_per_experiment():

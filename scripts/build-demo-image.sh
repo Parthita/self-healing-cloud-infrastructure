@@ -28,19 +28,24 @@ case "$provider" in
     kind load docker-image selfheal-store:0.1 --name selfheal
     ;;
   podman)
-    podman build -t selfheal-demo:0.1 ./demo-app
     # Import into each node with ctr: kind's experimental Podman image loader
     # cannot inspect rootless Podman's localhost/ image references reliably.
-    archive="${TMPDIR:-/tmp}/selfheal-demo-0.1.tar"
-    rm -f "$archive"
-    podman save --format docker-archive --output "$archive" localhost/selfheal-demo:0.1
-    while IFS= read -r node; do
-      [[ -n "$node" ]] || continue
-      podman cp "$archive" "$node:/tmp/selfheal-demo-0.1.tar"
-      podman exec "$node" ctr -n k8s.io images rm localhost/selfheal-demo:0.1 docker.io/library/selfheal-demo:0.1 || true
-      podman exec "$node" ctr -n k8s.io images import /tmp/selfheal-demo-0.1.tar
-      podman exec "$node" ctr -n k8s.io images tag --force localhost/selfheal-demo:0.1 docker.io/library/selfheal-demo:0.1
-    done < <(kind get nodes --name selfheal)
+    load_with_podman() {  # image name, Dockerfile
+      local image="$1:0.1" file="$1-0.1.tar"
+      local archive="${TMPDIR:-/tmp}/$file"
+      podman build -t "$image" -f "$2" ./demo-app
+      rm -f "$archive"
+      podman save --format docker-archive --output "$archive" "localhost/$image"
+      while IFS= read -r node; do
+        [[ -n "$node" ]] || continue
+        podman cp "$archive" "$node:/tmp/$file"
+        podman exec "$node" ctr -n k8s.io images rm "localhost/$image" "docker.io/library/$image" || true
+        podman exec "$node" ctr -n k8s.io images import "/tmp/$file"
+        podman exec "$node" ctr -n k8s.io images tag --force "localhost/$image" "docker.io/library/$image"
+      done < <(kind get nodes --name selfheal)
+    }
+    load_with_podman selfheal-demo ./demo-app/Dockerfile
+    load_with_podman selfheal-store ./demo-app/Dockerfile.storefront
     ;;
   *) echo "CONTAINER_PROVIDER must be docker or podman (got: $provider)." >&2; exit 1 ;;
 esac

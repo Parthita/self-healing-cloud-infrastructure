@@ -18,7 +18,7 @@ Analysis uses `meta/muse-ember-1.1:free`; `perplexity/pplx-decider-v1.3:free` gi
 
 1. Plug in the laptop, close heavy applications and run:
    `powershell -ExecutionPolicy Bypass -File scripts\start-demo.ps1`
-2. Open <http://127.0.0.1:8080>. Press **Reset environment**. Wait for **Service operational**.
+2. Open <http://127.0.0.1:8080>. Type the admin token (`POLICY_ADMIN_TOKEN` in `.env`) under **Operator access**; deploying, injecting faults and resetting need it. Keep the field on the page: reloading clears it. Press **Reset environment**. Wait for **Service operational**.
 3. Do one full rehearsal, then press **Reset environment** and wait about 90 seconds.
 
 ## The demo (about 3 minutes)
@@ -80,6 +80,8 @@ Press **Reset environment** and wait about 90 seconds before each one. Times are
 | All pods down | **Service outage** | Scale to 2 pods | 2 s | 43 s |
 
 The memory leak time was measured before verification waited 30 seconds after an action, so expect about a minute now. The stuck-connections run was delayed by a cooldown left over from the previous test, a reset bug that is fixed. The traffic spike takes longest to detect because CPU use is averaged over a minute.
+
+About five minutes after a scale-out, once load has stayed low, the system scales back to one pod by itself.
 
 A single crashed pod is restarted by Kubernetes itself. This system handles what Kubernetes does not: faults where the pod still looks fine, or where there are no pods.
 

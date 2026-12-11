@@ -47,7 +47,7 @@ def current_replicas() -> int:
     return apps_api().read_namespaced_deployment("demo-app", NAMESPACE).spec.replicas or 0
 
 
-def execute(action: str, target: str = TARGET_DEPLOYMENT, replicas: int = 2):
+def execute(action: str, target: str = TARGET_DEPLOYMENT, replicas: int = 2, scale_down: bool = False):
     if target != TARGET_DEPLOYMENT or target != "demo-app" or NAMESPACE != "default":
         raise ValueError("Target or namespace is outside the configured hard allowlist")
     if action not in {"restart", "scale", "rollback"}:
@@ -74,9 +74,12 @@ def execute(action: str, target: str = TARGET_DEPLOYMENT, replicas: int = 2):
     elif action == "scale":
         deployment = api.read_namespaced_deployment(target, NAMESPACE)
         current = deployment.spec.replicas or 0
-        if replicas <= current:
-            raise ValueError("Scale-down and no-op replica changes are disabled")
-        if current >= MAX_REPLICAS or replicas > MAX_REPLICAS:
+        if replicas == current:
+            raise ValueError("No-op replica changes are disabled")
+        if replicas < current and not (scale_down and replicas == 1):
+            raise ValueError("Scale-down is allowed only to one pod, when the policy has permitted it")
+        if replicas > current and (current >= MAX_REPLICAS or replicas > MAX_REPLICAS):
             raise ValueError(f"Replica count must remain at or below {MAX_REPLICAS}")
         api.patch_namespaced_deployment_scale(target, NAMESPACE, {"spec": {"replicas": replicas}})
-    return {"dry_run": False, "action": action, "target": target, "namespace": NAMESPACE, "replicas": replicas if action == "scale" else None}
+    return {"dry_run": False, "action": action, "target": target, "namespace": NAMESPACE, "replicas": replicas if action == "scale" else None,
+            **({"scale_down": True} if scale_down else {})}

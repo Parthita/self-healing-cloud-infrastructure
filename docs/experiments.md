@@ -18,7 +18,7 @@ Features are rolling mean, max and slope over 12 samples. Prediction target is a
 |---|---:|---:|---:|---:|---:|---:|
 | Anomaly: standardized logistic baseline | 0.0760 | 0.5000 | 0.1320 | 0.2423 | 0.2835 | 68.05 |
 | Anomaly: Isolation Forest | 0.0446 | 1.0000 | 0.0854 | 0.3556 | 1.0000 | 240.00 |
-| Predict next 3 min: Random Forest | 0.0569 | 1.0000 | 0.1076 | 0.0479 | 1.0000 | 240.00 |
+| Predict next 3 min: Random Forest (old labels, see note) | 0.0569 | 1.0000 | 0.1076 | 0.0479 | 1.0000 | 240.00 |
 
 These actual results are poor at the operating threshold: the tree predictor and Isolation Forest flagged every negative test sample. The best PR-AUC belongs to Isolation Forest, but that ranking does not make it usable as an alert threshold. The logistic baseline has fewer false alarms but still produces about 68 per hour. No autonomous action should be based on these benchmark scores.
 
@@ -30,7 +30,7 @@ python -c 'from selfheal.dataset import prepare_aiopsarena_case; print(prepare_a
 python -m selfheal.evaluation --input data/processed/aiopsarena-single-case1.csv --output reports/aiopsarena-case1.json --horizon-samples 12
 ```
 
-The small measured JSON summary is committed at reports/aiopsarena-case1.json. Dataset and processed CSV are local ignored artifacts, not Git content.
+Note: the Random Forest prediction row was computed before the prediction-label fix of 11 December 2026 and not re-run since; samples already inside a fault counted as positives then. The small measured JSON summary is committed at reports/aiopsarena-case1.json. Dataset and processed CSV are local ignored artifacts, not Git content.
 
 ## Local Kubernetes experiments
 

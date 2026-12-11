@@ -18,7 +18,7 @@ Can a small, laptop-hosted AIOps prototype combine telemetry-based failure signa
 | Diagnose | OpenAI-compatible LLM with JSON Schema output, exact-evidence validation, and a deterministic offline fallback |
 | Plan | LLM may propose only `restart`, `scale`, `rollback`, or `none`; release rollback is available only when a recent release and recorded known-good image exist |
 | Govern | Target/action allowlist, confidence threshold, replica limit, persistent cooldown, and human approval path |
-| Execute | Kubernetes Python client acts only on the `demo-app` Deployment. Recovery actions include restart, bounded scale-up, and conditional rollback to a recorded known-good image; dry-run remains the default. |
+| Execute | Kubernetes Python client acts only on the `demo-app` Deployment. Recovery actions include restart, bounded scale-up, scale-down to one pod after sustained low load, and conditional rollback to a recorded known-good image; dry-run remains the default. |
 | Verify | Post-action Prometheus checks for successful traffic, 5xx rate, and memory recovery; every decision is audit logged |
 
 ## Implementation and reproducibility
@@ -39,7 +39,7 @@ This is one operational smoke trial. It does not support reliable model training
 
 Twenty-four completed runs were collected from kind and Prometheus at a median 5.035-second interval. The committed set has 317 rows: 225 normal and 92 fault-labeled. It contains four no-injection controls (105 rows total) and four runs each of memory leak (46 rows, 19 fault-labeled), HTTP 5xx injection (46, 32), memory pressure (42, 14), pod crash (40, 15), and traffic spike (38, 12). Five trials (one control and four fault runs) followed a Kubernetes reset and 80-second settle; ground truth records their measured pretrial metrics. Nineteen earlier trials may contain residual state because resets were not enforced between every run. Fault labels follow observed impact until the collector sees a healthy streak, so they can continue after injection ends.
 
-The project trained three local-feature baselines with rolling-window statistics and a run-group holdout: 18 experiment IDs for training and six for test (62 samples). Logistic anomaly detection measured 0.571 precision, 0.267 recall, 0.364 F1, and 0.188 false-positive rate. Isolation Forest measured 0.200 precision, 0.033 recall, 0.057 F1, and 0.125 false-positive rate. The Random Forest three-sample (about 15-second) future-failure predictor measured 0.800 precision, 0.216 recall, 0.340 F1, and 0.080 false-positive rate (about 57 false alarms per hour at the observed cadence). These are one small fixed split with possible carryover in earlier trials, not a stable performance estimate. The trained files were kept in `/tmp` and are not wired into the running controller.
+The project trained three local-feature baselines with rolling-window statistics and a run-group holdout: 18 experiment IDs for training and six for test (62 samples). Logistic anomaly detection measured 0.571 precision, 0.267 recall, 0.364 F1, and 0.188 false-positive rate. Isolation Forest measured 0.200 precision, 0.033 recall, 0.057 F1, and 0.125 false-positive rate. The Random Forest three-sample (about 15-second) future-failure predictor measured 0.857 precision, 0.462 recall, 0.600 F1, and 0.053 false-positive rate (about 38 false alarms per hour) on the 32 test rows taken outside a fault. These are one small fixed split with possible carryover in earlier trials, not a stable performance estimate. No model is saved or wired into the running controller.
 
 Public data training is separate: the AIOpsArena `single/case1` source contains 2,241 processed rows and was used to fit the benchmark Isolation Forest and Random Forest. GAIA `metric_detection` contains 2,833,638 processed labeled points and is evaluated separately for point anomaly detection. The raw public files are not committed due to size and source-license uncertainty. Neither public model uses local feature names, and neither is used by live recovery. Exact sources, commands, caveats, and reports are in [datasets.md](datasets.md).
 
@@ -61,7 +61,7 @@ No matched reactive-vs-self-healing study has been completed. Do not present the
 - The response must match a strict schema; evidence strings must exactly match supplied facts.
 - Invalid, unavailable, or unsupported model responses fall back to deterministic rules; one initial live response exercised this fallback before a valid retry.
 - The LLM cannot call tools or access the cluster. A deterministic policy validates its proposal.
-- Autonomous recovery is restricted to the allowlisted demo Deployment, with a 120-second minimum cooldown; scale-up is capped at four replicas, scale-down is disabled, and rollback is allowed only to a recorded known-good image for a recent release.
+- Autonomous recovery is restricted to the allowlisted demo Deployment, with a 120-second minimum cooldown; scale-up is capped at four replicas, scale-down goes only to one pod after sustained low load, and rollback is allowed only to a recorded known-good image for a recent release.
 - `DRY_RUN=true` is the default. A Kubernetes API success alone is not considered recovery.
 - Keep API keys in the ignored `.env`; never commit them or place them in `.env.example`.
 

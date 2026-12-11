@@ -100,14 +100,20 @@ def evaluate(input_path: str, output_path: str, horizon_samples: int = 12, inclu
     predictor = RandomForestClassifier(
         n_estimators=300, min_samples_leaf=2, class_weight="balanced", random_state=42, n_jobs=-1
     )
+    # Only rows outside a fault can be asked whether one is coming.
+    if include_prediction:
+        early_train = train[future.iloc[train].notna().to_numpy()]
+        early_test = test[future.iloc[test].notna().to_numpy()]
     if not include_prediction:
         prediction_result = {"status": "not_evaluated", "reason": "This source workflow supports point anomaly labels only"}
-    elif future.iloc[train].nunique() < 2 or future.iloc[test].nunique() < 2:
+    elif future.iloc[early_train].nunique() < 2 or future.iloc[early_test].nunique() < 2:
         prediction_result = {"status": "skipped", "reason": "future label needs both classes in train and held-out runs"}
     else:
-        predictor.fit(X.iloc[train], future.iloc[train])
-        scores = predictor.predict_proba(X.iloc[test])[:, list(predictor.classes_).index(1)]
-        prediction_result = {"status": "measured", **_metrics(future.iloc[test], scores, 0.5, sampling_seconds)}
+        predictor.fit(X.iloc[early_train], future.iloc[early_train].astype(int))
+        scores = predictor.predict_proba(X.iloc[early_test])[:, list(predictor.classes_).index(1)]
+        truth = future.iloc[early_test].astype(int)
+        prediction_result = {"status": "measured", "train_rows": len(early_train), "test_rows": len(early_test),
+                             "positive_test_rows": int(truth.sum()), **_metrics(truth, scores, 0.5, sampling_seconds)}
 
     train_groups = sorted(map(str, groups.iloc[train].unique()))
     test_groups = sorted(map(str, groups.iloc[test].unique()))

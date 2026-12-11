@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 const clock = (value) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const percent = (value) => `${Math.round(value * 100)}%`;
 const ACTION_NAMES = { restart: "Restart application", scale: "Scale out", rollback: "Roll back release", none: "No action" };
+/* One pod is only ever proposed when removing idle capacity. */
+const actionName = (d) => (d.action === "scale" && d.replicas === 1 ? "Scale in" : ACTION_NAMES[d.action]);
 
 /* Every value from logs or a model is added as text, never as markup. */
 function el(tag, attributes = {}, ...children) {
@@ -56,7 +58,7 @@ function stageList(data) {
     ["Detect", detected ? "alert" : "waiting", at(detected) || "No anomalies"],
     ["Predict", trend ? "hold" : "waiting", trend ? `Threshold in ~${trend.seconds_to_threshold} s` : "Memory trend"],
     ["Diagnose", diagnosis ? "done" : "waiting", at(stages.diagnosis)],
-    ["Plan", diagnosis ? "done" : "waiting", diagnosis ? ACTION_NAMES[diagnosis.action] : ""],
+    ["Plan", diagnosis ? "done" : "waiting", diagnosis ? actionName(diagnosis) : ""],
     ["Govern", gate ? (gate.allowed ? "done" : gate.requires_approval ? "hold" : "alert") : "waiting",
       gate ? (gate.allowed ? "Allowed" : gate.requires_approval ? "Approval required" : "Blocked") : ""],
     ["Execute", done ? "done" : "waiting", done ? (done.dry_run ? "Simulated" : at(stages.execution)) : ""],
@@ -147,8 +149,8 @@ function showIncident(data) {
   if (gate) verdicts.push(verdict("Policy decision", gate.reason, gate.allowed ? "ok" : gate.requires_approval ? "hold" : "bad"));
   const action = stages.execution?.details;
   if (action) {
-    const target = action.image ? ` to ${action.image.split(":")[1]}` : action.replicas ? ` to ${action.replicas} pods` : "";
-    verdicts.push(verdict("Action", `${ACTION_NAMES[action.action]}${target}${action.dry_run ? " (simulated)" : ""}`, "ok"));
+    const target = action.image ? ` to ${action.image.split(":")[1]}` : action.replicas ? ` to ${action.replicas} ${action.replicas === 1 ? "pod" : "pods"}` : "";
+    verdicts.push(verdict("Action", `${actionName(action)}${target}${action.dry_run ? " (simulated)" : ""}`, "ok"));
   }
   const check = stages.verification?.details;
   if (check) verdicts.push(verdict("Result", check.verified ? "Recovery verified by post-action telemetry" : "Recovery could not be verified", check.verified ? "ok" : "bad"));
@@ -229,7 +231,7 @@ function showApprovals(pending) {
   box.replaceChildren(el("h2", {}, "Approval required"), token);
   for (const id of ids) {
     const proposal = pending[id].proposal;
-    const button = el("button", { class: "button main" }, `Approve: ${ACTION_NAMES[proposal.action]}`);
+    const button = el("button", { class: "button main" }, `Approve: ${actionName(proposal)}`);
     button.addEventListener("click", async () => {
       button.disabled = true;
       message.textContent = "Executing the action and verifying the result.";
@@ -270,11 +272,11 @@ async function run(button, working, finished, request) {
 
 document.querySelectorAll("[data-scenario]").forEach((button) => button.addEventListener("click", () =>
   run(button, "Injecting fault.", "Fault injected. Progress is shown in the recovery stages.",
-    () => call(`/api/scenarios/${button.dataset.scenario}`, { method: "POST" }))));
+    () => call(`/api/scenarios/${button.dataset.scenario}`, { method: "POST", token: $("admin-token").value }))));
 
 $("reset").addEventListener("click", () =>
   run($("reset"), "Resetting the environment.", "Environment reset. Allow about 90 seconds before the next test.",
-    () => call("/api/reset", { method: "POST" })));
+    () => call("/api/reset", { method: "POST", token: $("admin-token").value })));
 
 function fileChosen() {
   const file = $("file").files[0];
@@ -295,7 +297,7 @@ for (const type of ["dragover", "dragleave", "drop"]) {
 $("deploy").addEventListener("click", () => {
   const file = $("file").files[0];
   run($("deploy"), "Building and deploying the release. This takes about 30 seconds.", "Release deployed. Monitoring the new version.",
-    async () => call("/api/release", { method: "POST", body: { filename: file.name, code: await file.text() } }));
+    async () => call("/api/release", { method: "POST", token: $("admin-token").value, body: { filename: file.name, code: await file.text() } }));
 });
 
 /* ---------- policy gate ---------- */
@@ -357,10 +359,10 @@ function describe(type, d) {
     case "release_deployed": return `${d.filename} as ${d.current_image}`;
     case "fault_injected": return d.title;
     case "incident_detected": return d.anomaly_reasons.join("; ");
-    case "diagnosis": return `${d.cause}. Proposed: ${ACTION_NAMES[d.action]}`;
+    case "diagnosis": return `${d.cause}. Proposed: ${actionName(d)}`;
     case "decision_review": return d.probability == null ? d.status : `${d.status}, ${percent(d.probability)}`;
     case "policy_decision": return d.reason;
-    case "execution": return `${ACTION_NAMES[d.action]}${d.dry_run ? " (simulated)" : ""}`;
+    case "execution": return `${actionName(d)}${d.dry_run ? " (simulated)" : ""}`;
     case "verification": return d.verified ? "Healthy" : d.status;
     case "human_approval": return d.decision.reason;
     case "policy_changed": return `Updated by ${d.changed_by}`;

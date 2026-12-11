@@ -6,11 +6,11 @@
 
 ### Problem and research question
 
-Kubernetes can restart an exited container, but it does not diagnose every service failure or decide whether a wider recovery action is safe. This prototype asks whether live service telemetry, ML risk signals, an evidence-bounded LLM proposal, and a deterministic policy gate can be combined into a recover-and-verify loop on one laptop.
+Kubernetes can restart an exited container, but it does not diagnose every service failure or decide whether a wider recovery action is safe. This prototype asks whether live service telemetry, a memory trend forecast, an evidence-bounded LLM proposal, and a deterministic policy gate can be combined into a recover-and-verify loop on one laptop.
 
 ### System design
 
-`Prometheus metrics + pod logs → anomaly/risk signals → LLM diagnosis and action proposal → policy gate → Kubernetes executor → independent verification → JSONL audit`
+`Prometheus metrics + pod logs → threshold, log and trend signals → LLM diagnosis and action proposal → policy gate → Kubernetes executor → independent verification → JSONL audit`
 
 The LLM has no Kubernetes credentials. It returns a typed proposal; policy checks the action, target, confidence, cooldown, replica bounds, and approval rules before the executor can act. Verification checks new telemetry after execution.
 
@@ -24,9 +24,9 @@ Features are rolling-window summaries of CPU, memory, restarts, request rate, 5x
 
 ### Results to report
 
-Use the exact `model-evaluation.json` in the local dataset bundle. The group holdout uses 18 experiment IDs for training and six for test (62 samples). Current scores: logistic anomaly baseline 0.571 precision / 0.267 recall; Isolation Forest 0.200 / 0.033 with 0.125 false-positive rate; Random Forest 15-second failure predictor 0.800 / 0.216 with 0.080 false-positive rate. These come from one small fixed split; possible state carryover affects earlier runs. Present them as exploratory, not evidence of dependable prediction. Public-data evaluations are also weak: AIOpsArena Isolation Forest recall is 1.0 but its false-positive rate is 1.0; GAIA Isolation Forest recall is below 0.01. Reports are in `reports/aiopsarena-case1.json` and `reports/gaia-metric-detection.json`.
+Use the exact `model-evaluation.json` in the local dataset bundle. The group holdout uses 18 experiment IDs for training and six for test (62 samples). Current scores: logistic anomaly baseline 0.571 precision / 0.267 recall; Isolation Forest 0.200 / 0.033 with 0.125 false-positive rate; Random Forest 15-second failure predictor 0.857 / 0.462 with 0.053 false-positive rate, scored on the 32 test rows taken outside a fault (13 followed by one). These come from one small fixed split; possible state carryover affects earlier runs. Present them as exploratory, not evidence of dependable prediction. Public-data evaluations are also weak: AIOpsArena Isolation Forest recall is 1.0 but its false-positive rate is 1.0; GAIA Isolation Forest recall is below 0.01. Reports are in `reports/aiopsarena-case1.json` and `reports/gaia-metric-detection.json`.
 
-More detail for questions: on AIOpsArena, Isolation Forest measured 0.045 precision / 1.0 recall / 1.0 false-positive rate, and Random Forest prediction measured 0.057 / 1.0 / 1.0. On GAIA point anomalies, Isolation Forest measured 0.00079 precision / 0.00885 recall / 0.091 false-positive rate. These source-specific evaluations do not measure transfer to the local Kubernetes workload.
+More detail for questions: on AIOpsArena, Isolation Forest measured 0.045 precision / 1.0 recall / 1.0 false-positive rate, and Random Forest prediction measured 0.057 / 1.0 / 1.0 (computed before the prediction-label fix of 11 December 2026 and not re-run since). On GAIA point anomalies, Isolation Forest measured 0.00079 precision / 0.00885 recall / 0.091 false-positive rate. These source-specific evaluations do not measure transfer to the local Kubernetes workload.
 
 The live memory-leak audit excerpt is `pipeline-evidence.json`. It records the observed memory, LLM restart proposal, independent review, policy decision, real Kubernetes restart, and healthy verification. This demonstrates the architecture. It does not establish repeated recovery accuracy.
 

@@ -169,7 +169,7 @@ class Release(BaseModel):
     code: str = Field(max_length=release.MAX_CODE_BYTES)
 
 
-@router.post("/api/release", dependencies=[Depends(from_dashboard)])
+@router.post("/api/release", dependencies=[Depends(from_dashboard), Depends(admin)])
 def deploy(body: Release):
     try:
         return release.deploy_code(body.code, body.filename)
@@ -179,7 +179,7 @@ def deploy(body: Release):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
-@router.post("/api/scenarios/{name}", dependencies=[Depends(from_dashboard)])
+@router.post("/api/scenarios/{name}", dependencies=[Depends(from_dashboard), Depends(admin)])
 def break_service(name: str):
     if name not in scenarios.SCENARIOS:
         raise HTTPException(status_code=404, detail="Unknown fault scenario")
@@ -190,7 +190,7 @@ def break_service(name: str):
     return {"injected": name}
 
 
-@router.post("/api/reset", dependencies=[Depends(from_dashboard)])
+@router.post("/api/reset", dependencies=[Depends(from_dashboard), Depends(admin)])
 def reset_demo():
     try:
         release.reset()

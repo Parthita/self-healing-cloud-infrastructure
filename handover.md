@@ -6,7 +6,7 @@ Last updated 2026-12-11. Group B07. Presentation with a live demo on Saturday 20
 
 - Repository: `https://github.com/Parthita/self-healing-cloud-infrastructure`. Continue there; do not create a duplicate.
 - Release rollback, web console, organisation policy, forecast, fault scenarios, and trial-report changes were merged through PR #1; GitHub `main` is at merge commit `18974c5`. The shareable `feature/release-rollback-demo` branch contains the expanded local dataset and latest handoff. Continue from that branch; the local `main` ref is stale.
-- The original handoff recorded 72 tests passing on the contributor machine. Ruff passes in this Fedora workspace. A local pytest rerun collected 72 tests and passed through `test_org_policy`; it then stalled on the API policy-write TestClient request, so the complete 72-test suite is not currently confirmed here. Recheck on the presentation machine.
+- The full test suite (112 tests) and Ruff pass on the Windows presentation machine. The start-script tests are skipped on other systems.
 
 ## What works now
 
@@ -19,7 +19,7 @@ A local kind cluster runs one demo service with steady traffic. The monitor read
 | Policy gate | Built-in hard limits, plus an organisation policy set from the console or `/api/policy` |
 | Prediction | Straight-line memory trend (`selfheal/forecast.py`), not a trained model. Warns, then the AI may restart early |
 | Log alerts | A pattern filter flags warnings and errors; the LLM reads only the flagged window |
-| Recovery actions | Restart, scale up, roll back to the last healthy demo image |
+| Recovery actions | Restart, scale up, scale back to one idle pod, roll back to the last healthy demo image |
 | Console | Web page at `http://127.0.0.1:8080`: live incident, policy gate, audit trail |
 | Baseline | `MONITOR_MODE=reactive` (alerts only) and `python -m selfheal.trial_report` |
 | Offline ML | Isolation Forest and Random Forest fit on AIOpsArena and separately evaluated on local Prometheus features; neither predictor currently drives live recovery |
@@ -57,15 +57,21 @@ Twenty-four bounded runs were collected from the local kind cluster at about fiv
 
 Five runs (one control plus one for each of HTTP 5xx, memory pressure, pod crash, and traffic spike) were collected after an explicit Kubernetes reset, an 80-second settle, and a healthy measured baseline. Their pretrial metrics are recorded in ground truth. Nineteen earlier runs may retain cross-run state. The completed memory-leak cycle has a committed sanitized audit excerpt: at 252,383,232 bytes, the LLM proposed restart, the independent review agreed, policy allowed it, Kubernetes executed it, and verification returned healthy. See `pipeline-evidence.json` in the dataset bundle.
 
-Three local ML baselines were fit on 18 run IDs and evaluated on six held-out IDs (62 samples). Logistic anomaly detection measured 0.571 precision, 0.267 recall, and 0.188 false-positive rate; Isolation Forest measured 0.200 precision, 0.033 recall, and 0.125 false-positive rate; the Random Forest 15-second failure predictor measured 0.800 precision, 0.216 recall, and 0.080 false-positive rate. These are results from one small split, not stable estimates. The models are not wired into live recovery; the current live controller still uses deterministic thresholds and a linear memory trend before LLM diagnosis and policy.
+Three local ML baselines were fit on 18 run IDs and evaluated on six held-out IDs (62 samples). Logistic anomaly detection measured 0.571 precision, 0.267 recall, and 0.188 false-positive rate; Isolation Forest measured 0.200 precision, 0.033 recall, and 0.125 false-positive rate; the Random Forest 15-second failure predictor, scored on the 32 test rows outside a fault, measured 0.857 precision, 0.462 recall, and 0.053 false-positive rate. These are results from one small split, not stable estimates. The models are not wired into live recovery; the current live controller still uses deterministic thresholds and a linear memory trend before LLM diagnosis and policy.
 
 An approval-gated restart was also run end to end: policy held it, a token-authenticated approval released it, and the service was verified healthy.
 
+### Checked on 11 December (AI models and Google Chat switched off)
+
+- `scripts\start-demo.ps1` with Docker Desktop stopped: everything came up in about 80 seconds.
+- **Build and deploy** in the console with `v2_broken.py`: refused without the token, then deployed, rolled back by the rules and verified healthy.
+- **Save policy** in the console: a wrong token refused, a correct one saved. A held scale-out was then approved on screen.
+- Automatic scale-down from two pods to one, about five minutes after the scale-out, verified healthy.
+
 ### Not tried yet
 
-- Uploading a file with **Build and deploy** on the new console (the same function works from the command line).
-- **Save policy** on the new console (the API call behind it is tested).
-- `scripts\start-demo.ps1` after a reboot (tested only with everything already running).
+- A full Windows restart (only Docker Desktop was restarted).
+- The above with the AI models and Google Chat switched on.
 - A full reactive-baseline trial on the cluster.
 - Matched reactive/self-healing runs with the same fault and workload.
 
@@ -98,7 +104,7 @@ Copy `.env.example` to `.env`. It is ignored by Git; never commit it or share ke
 | `LLM_ENABLED`, `LLM_API_KEY` | Turn on AI analysis with your own OpenRouter key |
 | `DECIDER_ENABLED` | Turn on the second opinion (uses the same key) |
 | `DRY_RUN` | `true` by default; `false` lets actions change the cluster |
-| `POLICY_ADMIN_TOKEN` | Needed to save the policy or approve an action |
+| `POLICY_ADMIN_TOKEN` | Needed to deploy, inject a fault, reset, approve an action or save the policy |
 | `MONITOR_MODE` | `selfheal` or `reactive` |
 
 Restart the API and monitor after changing `.env`. Policy changes made in the console need no restart.
@@ -126,7 +132,7 @@ Restart the API and monitor after changing `.env`. Policy changes made in the co
 ## Next work
 
 1. Rehearse bad-release upload → detection → policy → rollback → independent verification. Record a screen video.
-2. Exercise the console policy-save and upload flows and `scripts/start-demo.ps1` after a clean restart; those paths are marked untried above.
+2. Run `scripts/start-demo.ps1` once after a full Windows restart.
 3. Run a small matched reactive/self-healing experiment using the same fault/workload and save telemetry, ground truth, audit, and `selfheal.trial_report` output together.
 4. Collect additional repeated and matched reactive/self-healing local trials before treating this dataset or its ML scores as reliable. The current live controller still uses thresholds and a straight-line memory trend; neither the public nor local fitted model drives recovery.
 5. Keep Loki, OpenTelemetry, node faults, RAG, and more complex ML outside the five-hour demo closeout unless the core demo and report are already verified.

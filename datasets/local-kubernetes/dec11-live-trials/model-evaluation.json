@@ -45,12 +45,15 @@
   },
   "failure_prediction": {
     "status": "measured",
-    "precision": 0.8,
-    "recall": 0.21621621621621623,
-    "f1": 0.3404255319148936,
-    "pr_auc": 0.7405873136374272,
-    "false_positive_rate": 0.08,
-    "false_alarms_per_hour": 57.196143748605465
+    "train_rows": 193,
+    "test_rows": 32,
+    "positive_test_rows": 13,
+    "precision": 0.8571428571428571,
+    "recall": 0.46153846153846156,
+    "f1": 0.6,
+    "pr_auc": 0.8082578154559577,
+    "false_positive_rate": 0.05263157894736842,
+    "false_alarms_per_hour": 37.62904193987202
   },
   "limitations": [
     "Independent source series are held out by experiment ID.",

@@ -8,8 +8,9 @@ def label_future_failures(
 ) -> pd.Series:
     """Label whether a fault begins in the next horizon, without crossing run boundaries.
 
-    Labels describe the *future* of each row. Samples already inside a fault are not
-    positive prediction examples; they belong to anomaly detection instead.
+    Labels describe the *future* of each row. Samples already inside a fault are
+    returned as missing, so a predictor neither trains nor is scored on them; they
+    belong to anomaly detection instead.
     """
     if horizon_samples < 1:
         raise ValueError("horizon_samples must be positive")
@@ -17,11 +18,11 @@ def label_future_failures(
         raise ValueError("frame must include fault_label")
     fault = frame["fault_label"].fillna("normal").ne("normal").astype("int8")
     groups = frame[group_column].fillna("single-run") if group_column in frame else pd.Series("single-run", index=frame.index)
-    target = pd.Series(0, index=frame.index, dtype="int8")
+    target = pd.Series(0, index=frame.index, dtype="Int8")
     for indexes in groups.groupby(groups, sort=False).groups.values():
         future = pd.concat([fault.loc[indexes].shift(-step) for step in range(1, horizon_samples + 1)], axis=1)
         target.loc[indexes] = future.max(axis=1).fillna(0).astype("int8")
-    return target
+    return target.mask(fault.eq(1))
 
 
 def prepare_aiopsarena_metrics(source_dir: str, output_path: str, max_files: int | None = None) -> dict:

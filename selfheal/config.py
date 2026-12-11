@@ -13,6 +13,7 @@ DRY_RUN = os.getenv("DRY_RUN", "true").lower() != "false"
 MIN_CONFIDENCE = max(0.75, float(os.getenv("MIN_CONFIDENCE", "0.75")))
 MAX_REPLICAS = min(4, max(1, int(os.getenv("MAX_REPLICAS", "4"))))
 COOLDOWN_SECONDS = max(120, int(os.getenv("COOLDOWN_SECONDS", "120")))
+SCALE_DOWN_COOLDOWN_SECONDS = 300  # Removing capacity waits longer than adding it.
 MEMORY_LIMIT_BYTES = int(os.getenv("MEMORY_LIMIT_BYTES", str(256 * 1024 * 1024)))
 MEMORY_ALERT_RATIO = min(0.9, max(0.75, float(os.getenv("MEMORY_ALERT_RATIO", "0.85"))))
 CPU_LIMIT_CORES = float(os.getenv("CPU_LIMIT_CORES", "0.5"))

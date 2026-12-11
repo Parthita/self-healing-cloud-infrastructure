@@ -6,7 +6,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from .audit import record
 from .config import AUDIT_PATH, DRY_RUN, LLM_API_KEY, LLM_ENABLED, LLM_MODEL
-from .console import admin, router
+from .console import admin, from_dashboard, router
 from .loop import POLICY, approve
 from .rca import diagnose
 
@@ -21,7 +21,7 @@ def health():
     return {"status": "ok", "dry_run": DRY_RUN, "llm_enabled": LLM_ENABLED, "llm_configured": bool(LLM_API_KEY), "llm_model": LLM_MODEL}
 
 
-@app.post("/demo/diagnose")
+@app.post("/demo/diagnose", dependencies=[Depends(from_dashboard)])
 def demo_diagnose():
     """Run an evidence packet through RCA and policy without requiring a cluster."""
     incident = {

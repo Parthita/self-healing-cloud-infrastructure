@@ -1,0 +1,31 @@
+{
+  "dataset_name": "demodata",
+  "synthetic": true,
+  "data_origin": "synthetic_simulation",
+  "created_at_utc": "2026-12-11T01:16:51+00:00",
+  "simulated_start_utc": "2026-12-04T01:16:51+00:00",
+  "simulated_end_utc": "2026-12-11T01:16:51+00:00",
+  "simulated_duration_days": 7.0,
+  "rows": 9418,
+  "nominal_interval_seconds": 64.22427524689391,
+  "random_seed": 42,
+  "fault_runs": 30,
+  "fault_runs_per_type": {
+    "memory-leak": 6,
+    "http-5xx": 6,
+    "memory-pressure": 6,
+    "pod-crash": 6,
+    "traffic-spike": 6
+  },
+  "label_row_counts": {
+    "normal": 8578,
+    "memory-leak": 168,
+    "http-5xx": 168,
+    "memory-pressure": 168,
+    "pod-crash": 168,
+    "traffic-spike": 168
+  },
+  "telemetry_file": "demodata.csv",
+  "ground_truth_file": "demodata-ground-truth.jsonl",
+  "warning": "All values and timestamps are simulated. This dataset is for UI and pipeline demonstrations only; it is not measured Kubernetes or Chaos Mesh telemetry and must not be presented as real collection or model validation."
+}

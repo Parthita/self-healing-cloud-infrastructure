@@ -1,13 +1,12 @@
 # Project handoff: self-healing cloud infrastructure
 
-Last updated 2026-12-10. Group B07. Presentation with a live demo on Saturday 2026-12-12.
+Last updated 2026-12-11. Group B07. Presentation with a live demo on Saturday 2026-12-12.
 
 ## Where the code is
 
 - Repository: `https://github.com/Parthita/self-healing-cloud-infrastructure`. Continue there; do not create a duplicate.
-- Work is on branch `feature/release-rollback-demo`. It is pushed up to commit `0222264`; `main` is still at `954875a`.
-- **Not yet committed at the time of writing:** the web console, organisation policy gate, Windows lock fix and this handover. Commit and push them before anyone else clones.
-- Checks: 72 tests passed and Ruff passed.
+- Release rollback, web console, organisation policy, forecast, fault scenarios, and trial-report changes were merged through PR #1; GitHub `main` is at merge commit `18974c5`. The shareable `feature/release-rollback-demo` branch contains the expanded local dataset and latest handoff. Continue from that branch; the local `main` ref is stale.
+- The original handoff recorded 72 tests passing on the contributor machine. Ruff passes in this Fedora workspace. A local pytest rerun collected 72 tests and passed through `test_org_policy`; it then stalled on the API policy-write TestClient request, so the complete 72-test suite is not currently confirmed here. Recheck on the presentation machine.
 
 ## What works now
 
@@ -23,6 +22,7 @@ A local kind cluster runs one demo service with steady traffic. The monitor read
 | Recovery actions | Restart, scale up, roll back to the last healthy demo image |
 | Console | Web page at `http://127.0.0.1:8080`: live incident, policy gate, audit trail |
 | Baseline | `MONITOR_MODE=reactive` (alerts only) and `python -m selfheal.trial_report` |
+| Offline ML | Isolation Forest and Random Forest fit on AIOpsArena and separately evaluated on local Prometheus features; neither predictor currently drives live recovery |
 
 ### Failures tested on the cluster
 
@@ -39,6 +39,26 @@ One run each, with the AI choosing the action. These are smoke tests, not resear
 
 The memory-leak run predates the 30-second wait before verification. The stuck-connections run was delayed by a cooldown reset bug that is now fixed. Rerun both for current times.
 
+These are one-off smoke measurements, not repeated experiments. Their per-trial telemetry/audit bundle is not committed, so do not report them as statistical results.
+
+### Expanded local dataset (2026-12-11)
+
+Twenty-four bounded runs were collected from the local kind cluster at about five-second intervals: four runs in each of five fault scenarios and four no-injection controls. The shareable bundle is `datasets/local-kubernetes/dec11-live-trials/`.
+
+| Scenario | Runs | Rows | Label counts |
+|---|---:|---:|---:|
+| No-injection control | 4 | 105 | 105 normal |
+| Memory leak | 4 | 46 | 19 fault |
+| HTTP 5xx | 4 | 46 | 32 fault |
+| Memory pressure | 4 | 42 | 14 fault |
+| Pod crash | 4 | 40 | 15 fault |
+| Traffic spike | 4 | 38 | 12 fault |
+| **Total** | **24** | **317** | **225 normal, 92 fault** |
+
+Five runs (one control plus one for each of HTTP 5xx, memory pressure, pod crash, and traffic spike) were collected after an explicit Kubernetes reset, an 80-second settle, and a healthy measured baseline. Their pretrial metrics are recorded in ground truth. Nineteen earlier runs may retain cross-run state. The completed memory-leak cycle has a committed sanitized audit excerpt: at 252,383,232 bytes, the LLM proposed restart, the independent review agreed, policy allowed it, Kubernetes executed it, and verification returned healthy. See `pipeline-evidence.json` in the dataset bundle.
+
+Three local ML baselines were fit on 18 run IDs and evaluated on six held-out IDs (62 samples). Logistic anomaly detection measured 0.571 precision, 0.267 recall, and 0.188 false-positive rate; Isolation Forest measured 0.200 precision, 0.033 recall, and 0.125 false-positive rate; the Random Forest 15-second failure predictor measured 0.800 precision, 0.216 recall, and 0.080 false-positive rate. These are results from one small split, not stable estimates. The models are not wired into live recovery; the current live controller still uses deterministic thresholds and a linear memory trend before LLM diagnosis and policy.
+
 An approval-gated restart was also run end to end: policy held it, a token-authenticated approval released it, and the service was verified healthy.
 
 ### Not tried yet
@@ -47,6 +67,7 @@ An approval-gated restart was also run end to end: policy held it, a token-authe
 - **Save policy** on the new console (the API call behind it is tested).
 - `scripts\start-demo.ps1` after a reboot (tested only with everything already running).
 - A full reactive-baseline trial on the cluster.
+- Matched reactive/self-healing runs with the same fault and workload.
 
 ## Start the demo (Windows)
 
@@ -86,7 +107,7 @@ Restart the API and monitor after changing `.env`. Policy changes made in the co
 
 ## Be truthful in the presentation
 
-- Live detection uses thresholds and log patterns, **not** the machine-learning models. Predict is a straight-line memory trend, not machine learning.
+- Live detection uses thresholds and log patterns, **not** the offline machine-learning models. Predict is a straight-line memory trend, not trained ML.
 - Public benchmark results are poor: on AIOpsArena, Isolation Forest and the predictor flagged every normal test sample.
 - A rollback returns to the previous version. It does not fix the code.
 - Kubernetes already restarts a single crashed pod; do not claim that as this system's recovery.
@@ -96,17 +117,17 @@ Restart the API and monitor after changing `.env`. Policy changes made in the co
 
 ## Next work
 
-1. Commit and push the uncommitted files.
-2. Rehearse each failure from the console and record a backup video.
-3. Fix `label_future_failures` in `selfheal/dataset.py`: it also marks samples already inside a fault as prediction targets. This changes the committed benchmark numbers, so rerun them.
-4. Run at least five trials per failure in both monitor modes, then build the comparison report.
-5. Train and evaluate the two models on that local data, and only then connect prediction to the live loop.
-6. Add RCA accuracy scoring against injected ground truth, then RAG, Loki and node faults if time allows.
+1. Rehearse bad-release upload → detection → policy → rollback → independent verification. Record a screen video.
+2. Exercise the console policy-save and upload flows and `scripts/start-demo.ps1` after a clean restart; those paths are marked untried above.
+3. Run a small matched reactive/self-healing experiment using the same fault/workload and save telemetry, ground truth, audit, and `selfheal.trial_report` output together.
+4. Collect additional repeated and matched reactive/self-healing local trials before treating this dataset or its ML scores as reliable. The current live controller still uses thresholds and a straight-line memory trend; neither the public nor local fitted model drives recovery.
+5. Keep Loki, OpenTelemetry, node faults, RAG, and more complex ML outside the five-hour demo closeout unless the core demo and report are already verified.
 
 ## Data and research
 
-- Local smoke dataset: `datasets/local-kubernetes/memory-leak-smoke/` (22 samples: 18 fault, 4 normal). It was relabeled so the label follows the fault's effect.
+- Published project-owned datasets: `datasets/local-kubernetes/memory-leak-smoke/` (22 samples from one memory-leak run) and `datasets/local-kubernetes/dec11-live-trials/` (317 samples across 24 runs, five fault scenarios, and four no-injection controls). The latter includes ground truth, grouped model evaluation, a manifest, and sanitized end-to-end audit evidence. Together they contain 339 measured local rows, still a controlled prototype dataset rather than industry-scale data.
+- Raw experiment files under ignored local `data/` include failed attempts; the package script filters them out using completed ground-truth status.
 - Fault labels now run from injection until the service is healthy for three samples, or to the end of the trial.
-- Benchmarks and reproduction commands: [docs/datasets.md](docs/datasets.md), [docs/experiments.md](docs/experiments.md), reports under `reports/`.
+- Public benchmark data: ignored local processed files contain 2,241 AIOpsArena rows and 2,833,638 GAIA point-anomaly rows. The sources and their rights caveats, fit/evaluation commands, and reports are in [docs/datasets.md](docs/datasets.md) and [docs/experiments.md](docs/experiments.md). Do not commit those large public files.
 - Raw benchmark downloads are not committed: AIOpsArena states no license and GAIA's license statements conflict.
-- Research summary: [docs/project-research-handoff.md](docs/project-research-handoff.md). It and `README.md` describe the earlier smoke trial in places; this file is the current state.
+- Research summary: [docs/project-research-handoff.md](docs/project-research-handoff.md). Read it with [docs/demo-runbook.md](docs/demo-runbook.md) for the rollback demo and the one-off smoke-result caveats.

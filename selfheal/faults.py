@@ -3,6 +3,7 @@ import json
 import subprocess
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -63,6 +64,29 @@ def run(
                 except requests.RequestException:
                     pass
                 time.sleep(0.2)
+        elif fault == "normal":
+            # A labeled no-injection control run for the local workload baseline.
+            time.sleep(duration)
+        elif fault == "traffic-spike":
+            import requests
+
+            deadline = time.monotonic() + duration
+
+            def worker() -> None:
+                while time.monotonic() < deadline:
+                    try:
+                        requests.get(
+                            "http://127.0.0.1:8000/work",
+                            params={"iterations": 900_000},
+                            timeout=2,
+                        )
+                    except requests.RequestException:
+                        pass
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                futures = [pool.submit(worker) for _ in range(4)]
+                for future in futures:
+                    future.result()
         else:
             raise ValueError(f"Unsupported fault: {fault}")
     except Exception:
@@ -74,7 +98,10 @@ def run(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("fault", choices=["pod-crash", "memory-pressure", "memory-leak", "http-5xx"])
+    parser.add_argument(
+        "fault",
+        choices=["normal", "pod-crash", "memory-pressure", "memory-leak", "http-5xx", "traffic-spike"],
+    )
     parser.add_argument("--duration", type=int, default=60)
     parser.add_argument("--experiment-id")
     parser.add_argument("--ground-truth", default=GROUND_TRUTH_PATH)

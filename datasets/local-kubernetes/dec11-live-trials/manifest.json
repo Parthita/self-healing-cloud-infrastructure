@@ -1,16 +1,16 @@
 {
-  "created_at_utc": "2026-12-10T23:55:07.651920+00:00",
+  "created_at_utc": "2026-12-11T00:18:42.604557+00:00",
   "source": "live Prometheus scrapes from the local kind cluster; measured, not simulated",
   "sampling_target_seconds": 5,
-  "telemetry_rows": 262,
-  "completed_trials": 19,
+  "telemetry_rows": 317,
+  "completed_trials": 24,
   "fault_sample_counts": {
-    "normal": 192,
-    "memory-leak": 16,
-    "http-5xx": 23,
-    "memory-pressure": 11,
-    "pod-crash": 11,
-    "traffic-spike": 9
+    "normal": 225,
+    "memory-leak": 19,
+    "http-5xx": 32,
+    "memory-pressure": 14,
+    "pod-crash": 15,
+    "traffic-spike": 12
   },
   "trials": [
     {
@@ -245,6 +245,102 @@
         "pod_restarts": 0.0,
         "request_latency_p95_seconds": 0.00475
       }
+    },
+    {
+      "experiment_id": "073c6558-3cbd-46f1-a039-9b1b631be971",
+      "fault": "memory-leak",
+      "status": "completed",
+      "samples": 11,
+      "label_counts": {
+        "normal": 8,
+        "memory-leak": 3
+      },
+      "fault_start": "2026-12-11T00:01:48.961843+00:00",
+      "fault_end": "2026-12-11T00:02:01.114925+00:00"
+    },
+    {
+      "experiment_id": "c271ee55-3d46-4846-ae19-37d6def242ec",
+      "fault": "http-5xx",
+      "status": "completed",
+      "samples": 11,
+      "label_counts": {
+        "normal": 2,
+        "http-5xx": 9
+      },
+      "fault_start": "2026-12-11T00:06:29.894577+00:00",
+      "fault_end": "2026-12-11T00:06:41.922714+00:00",
+      "pretrial_reset_at_utc": "2026-12-11T00:04:51.871899+00:00",
+      "pretrial_metrics": {
+        "cpu_cores": 0.0077531209062186935,
+        "http_5xx_per_second": null,
+        "http_requests_per_second": 2.618181818181818,
+        "memory_bytes": 39776256.0,
+        "pod_restarts": 0.0,
+        "request_latency_p95_seconds": 0.004750000000000001
+      }
+    },
+    {
+      "experiment_id": "141aa2da-3da3-418d-86ba-3b3c8168e73b",
+      "fault": "pod-crash",
+      "status": "completed",
+      "samples": 11,
+      "label_counts": {
+        "normal": 7,
+        "pod-crash": 4
+      },
+      "fault_start": "2026-12-11T00:09:00.299215+00:00",
+      "fault_end": "2026-12-11T00:09:15.585850+00:00",
+      "pretrial_reset_at_utc": "2026-12-11T00:07:23.187084+00:00",
+      "pretrial_metrics": {
+        "cpu_cores": 0.007447415965387719,
+        "http_5xx_per_second": null,
+        "http_requests_per_second": 2.6363636363636362,
+        "memory_bytes": 39419904.0,
+        "pod_restarts": 0.0,
+        "request_latency_p95_seconds": 0.00475
+      }
+    },
+    {
+      "experiment_id": "f92eab91-17ff-4bba-8c84-aa55f18d2e18",
+      "fault": "traffic-spike",
+      "status": "completed",
+      "samples": 11,
+      "label_counts": {
+        "normal": 8,
+        "traffic-spike": 3
+      },
+      "fault_start": "2026-12-11T00:11:52.791940+00:00",
+      "fault_end": "2026-12-11T00:12:05.005525+00:00",
+      "pretrial_reset_at_utc": "2026-12-11T00:10:14.337208+00:00",
+      "pretrial_metrics": {
+        "cpu_cores": 0.006102717550285274,
+        "http_5xx_per_second": null,
+        "http_requests_per_second": 2.4727272727272727,
+        "memory_bytes": 39563264.0,
+        "pod_restarts": 0.0,
+        "request_latency_p95_seconds": 0.004750000000000001
+      }
+    },
+    {
+      "experiment_id": "3a6e1f50-3905-4d95-90d2-905740b92eef",
+      "fault": "memory-pressure",
+      "status": "completed",
+      "samples": 11,
+      "label_counts": {
+        "normal": 8,
+        "memory-pressure": 3
+      },
+      "fault_start": "2026-12-11T00:14:37.288371+00:00",
+      "fault_end": "2026-12-11T00:14:51.351648+00:00",
+      "pretrial_reset_at_utc": "2026-12-11T00:12:58.573256+00:00",
+      "pretrial_metrics": {
+        "cpu_cores": 0.005674396767295168,
+        "http_5xx_per_second": null,
+        "http_requests_per_second": 2.5636363636363635,
+        "memory_bytes": 38981632.0,
+        "pod_restarts": 0.0,
+        "request_latency_p95_seconds": 0.00475
+      }
     }
   ],
   "excluded_experiment_ids": [
@@ -255,6 +351,6 @@
     "Only completed runs are included; failed or incomplete collection attempts are excluded.",
     "One run is one experimental group. These data do not establish production performance.",
     "Fault-impact labels can continue after injection ends until the collector observes recovery.",
-    "Trials were run sequentially without a mandatory workload reset between every run; residual state may carry over. Group holdout prevents same-run leakage but not cross-run carryover."
+    "5 of 24 runs record a Kubernetes workload reset, settled baseline, and measured pretrial metrics; earlier runs may carry residual state. Group holdout prevents same-run leakage but not cross-run carryover."
   ]
 }

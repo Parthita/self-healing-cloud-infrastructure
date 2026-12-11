@@ -1,11 +1,11 @@
 {
   "input": "datasets/local-kubernetes/dec11-live-trials/telemetry.csv",
-  "rows": 262,
-  "experiments": 19,
+  "rows": 317,
+  "experiments": 24,
   "split_mode": "group_holdout",
   "split_seed": 42,
   "test_fraction": 0.25,
-  "sampling_interval_seconds": 5.0366005000000005,
+  "sampling_interval_seconds": 5.0353045000000005,
   "features": [
     "cpu_cores",
     "memory_bytes",
@@ -15,42 +15,42 @@
     "request_latency_p95_seconds"
   ],
   "split": {
-    "train_group_count": 14,
-    "test_group_count": 5,
-    "train_group_ids_sha256": "9115e3b47f97de72b5d25f8cf5aaa021e5f674fc8e30f32a5af93ba7ee2defd5",
-    "test_group_ids_sha256": "6bede299092f8d0f3db2591adf0e4ece29a2cb6272b928e9bd8c48258a8561ff",
-    "train_rows": 175,
-    "test_rows": 87
+    "train_group_count": 18,
+    "test_group_count": 6,
+    "train_group_ids_sha256": "ac54763dcad29974865077cd6b63e2aa7531e11950ab0f37e59ad0cf6c22d714",
+    "test_group_ids_sha256": "abcd8ba46efd6885ff2d001faece7127a3f712837bbed56d5a68ea5864c85612",
+    "train_rows": 255,
+    "test_rows": 62
   },
   "anomaly_detection": {
     "scaled_logistic_baseline": {
       "status": "measured",
-      "precision": 0.5454545454545454,
-      "recall": 0.46153846153846156,
-      "f1": 0.5,
-      "pr_auc": 0.4612455379578667,
-      "false_positive_rate": 0.06756756756756757,
-      "false_alarms_per_hour": 48.29512351500644
+      "precision": 0.5714285714285714,
+      "recall": 0.26666666666666666,
+      "f1": 0.36363636363636365,
+      "pr_auc": 0.6440079247165743,
+      "false_positive_rate": 0.1875,
+      "false_alarms_per_hour": 134.05346191079406
     },
     "isolation_forest": {
       "status": "measured",
       "threshold_quantile": 0.95,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0,
-      "pr_auc": 0.22210362755336474,
-      "false_positive_rate": 0.16216216216216217,
-      "false_alarms_per_hour": 115.90829643601546
+      "precision": 0.2,
+      "recall": 0.03333333333333333,
+      "f1": 0.05714285714285714,
+      "pr_auc": 0.528038178771904,
+      "false_positive_rate": 0.125,
+      "false_alarms_per_hour": 89.36897460719604
     }
   },
   "failure_prediction": {
     "status": "measured",
-    "precision": 0.2727272727272727,
-    "recall": 0.1875,
-    "f1": 0.2222222222222222,
-    "pr_auc": 0.32727144336043407,
-    "false_positive_rate": 0.11267605633802817,
-    "false_alarms_per_hour": 80.53722005882764
+    "precision": 0.8,
+    "recall": 0.21621621621621623,
+    "f1": 0.3404255319148936,
+    "pr_auc": 0.7405873136374272,
+    "false_positive_rate": 0.08,
+    "false_alarms_per_hour": 57.196143748605465
   },
   "limitations": [
     "Independent source series are held out by experiment ID.",

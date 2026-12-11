@@ -1,90 +1,83 @@
-# Local kind fault-injection trials (2026-12-10)
+# Local kind fault-injection trials (2026-12-11)
 
 This dataset contains measured Prometheus rows from the project's local `kind`
-cluster. The faults are deliberate controlled injections; no telemetry values
-are fabricated or augmented.
+cluster. Faults were deliberately injected; telemetry values are not fabricated
+or augmented.
 
 ## Contents
 
-- `telemetry.csv`: 262 rows, collected at approximately five-second intervals,
-  with 6 Prometheus signals and ground-truth labels.
-- `ground_truth.jsonl`: the start/end timestamps for each included fault run.
-- `manifest.json`: run IDs, counts, label balance, and collection caveats.
-- `model-evaluation.json`: grouped holdout scores for the three project ML
-  baselines.
-- `pipeline-evidence.json`: a sanitized audit excerpt from the completed
-  memory-leak self-healing cycle.
+- `telemetry.csv`: 317 rows at approximately five-second intervals, with six
+  Prometheus signals and ground-truth labels.
+- `ground_truth.jsonl`: start/end timestamps for included fault runs.
+- `manifest.json`: per-run counts, reset metadata, and collection caveats.
+- `model-evaluation.json`: grouped holdout scores for the local ML baselines.
+- `pipeline-evidence.json`: sanitized audit evidence for one completed
+  memory-leak recovery cycle.
 
 | Scenario | Runs | Rows | Scenario-labeled rows |
 |---|---:|---:|---:|
 | No-injection control | 4 | 105 | 105 normal |
-| Memory leak | 3 | 35 | 16 fault |
-| HTTP 5xx | 3 | 35 | 23 fault |
-| Memory pressure | 3 | 31 | 11 fault |
-| Pod crash | 3 | 29 | 11 fault |
-| Traffic spike | 3 | 27 | 9 fault |
-| **Total** | **19** | **262** | **192 normal, 70 fault** |
+| Memory leak | 4 | 46 | 19 fault |
+| HTTP 5xx | 4 | 46 | 32 fault |
+| Memory pressure | 4 | 42 | 14 fault |
+| Pod crash | 4 | 40 | 15 fault |
+| Traffic spike | 4 | 38 | 12 fault |
+| **Total** | **24** | **317** | **225 normal, 92 fault** |
 
-There are three runs for each of five injected fault types, plus four
-no-injection controls. One control was captured after a Kubernetes reset and
-75-second settling period; its ground-truth start record includes the measured
-pretrial signals. The other trials were sequential without a mandatory reset
-between every run, so residual state may carry over. This supports exploratory
-grouped analysis, but not a claim of production accuracy or industry-standard
-coverage. The group split prevents samples from the same run appearing in both
-sets; it does not remove cross-run carryover.
-The labels cover observed impact until the collector's recovery rule identifies
-a healthy streak, so fault-labeled samples can extend beyond the injector's
-start/end interval.
+Five trials were collected with an explicit Kubernetes reset, an 80-second
+settle, and measured healthy pretrial metrics: one control and one each for
+HTTP 5xx, memory pressure, pod crash, and traffic spike. The other twenty runs
+were not all reset between trials, so residual state may carry over. Grouped
+holdout keeps samples from one run together but cannot remove cross-run
+carryover. This is a small exploratory dataset, not industry-scale coverage or
+evidence of production accuracy. Labels can extend past injection end until
+telemetry returns to a healthy streak.
 
-The grouped model experiment trains on 14 trial IDs and tests on five
-(87 samples). On this holdout, logistic anomaly detection measured 0.545
-precision, 0.462 recall, and 0.068 false-positive rate. Isolation Forest
-measured zero precision and recall, with a 0.162 false-positive rate. The
-three-sample Random Forest predictor measured 0.273 precision, 0.188 recall,
-and a 0.113 false-positive rate (about 81 false alarms/hour). These are weak,
-unstable results from one fixed split with possible state carryover; they are
-not a production accuracy claim. The model files were fit into `/tmp` and are
-not committed or loaded by the live controller.
+## Model evaluation
+
+The fixed experiment-group holdout trains on 18 runs (255 rows) and tests on
+six runs (62 rows). Logistic anomaly detection measured 0.571 precision,
+0.267 recall, and 0.188 false-positive rate. Isolation Forest measured 0.200
+precision, 0.033 recall, and 0.125 false-positive rate. The Random Forest
+three-sample (about 15-second) failure predictor measured 0.800 precision,
+0.216 recall, and 0.080 false-positive rate. Those scores come from one small,
+fixed split and should not be treated as stable performance estimates. The
+offline models are not connected to live recovery; the live controller uses
+thresholds and a short-range memory trend before LLM diagnosis and policy.
 
 ## Reproduce
 
-With the local cluster, Prometheus, app port-forward, and dependencies running,
-reset the demo workload before each trial and wait at least 75 seconds for
-previous Prometheus windows to clear. Reopen the app port-forward after the
-reset. This avoids the cross-run carryover present in part of the committed
-exploratory set:
+With the local cluster, Prometheus, and dependencies running, use the reset
+helper for isolated trials. It waits for deployment rollouts, settles for 80
+seconds, checks baseline health, records pretrial signals, and labels samples:
 
 ```bash
-python -m selfheal.release --reset
-sleep 90
-python -m selfheal.experiment --fault memory-leak --baseline-seconds 10 --duration 12 --recovery-seconds 20 --interval-seconds 5 --output data/telemetry-local.csv
-python -m selfheal.experiment --fault http-5xx --baseline-seconds 10 --duration 12 --recovery-seconds 20 --interval-seconds 5 --output data/telemetry-local.csv
-python -m selfheal.experiment --fault memory-pressure --baseline-seconds 10 --duration 12 --recovery-seconds 20 --interval-seconds 5 --output data/telemetry-local.csv
-python -m selfheal.experiment --fault pod-crash --baseline-seconds 10 --duration 12 --recovery-seconds 20 --interval-seconds 5 --output data/telemetry-local.csv
-python -m selfheal.experiment --fault traffic-spike --baseline-seconds 10 --duration 12 --recovery-seconds 20 --interval-seconds 5 --output data/telemetry-local.csv
-python -m selfheal.experiment --fault normal --baseline-seconds 10 --duration 120 --recovery-seconds 20 --interval-seconds 5 --output data/telemetry-local.csv
-python scripts/package_local_trials.py --input data/telemetry-local.csv --ground-truth data/ground_truth.jsonl --output datasets/local-kubernetes/dec11-live-trials
-python -m selfheal.train --input datasets/local-kubernetes/dec11-live-trials/telemetry.csv --report datasets/local-kubernetes/dec11-live-trials/model-evaluation.json --model-dir /tmp/local-kind-models --horizon-samples 3
+python scripts/run_reset_trial.py --fault memory-leak
+python scripts/run_reset_trial.py --fault http-5xx
+python scripts/run_reset_trial.py --fault memory-pressure
+python scripts/run_reset_trial.py --fault pod-crash
+python scripts/run_reset_trial.py --fault traffic-spike
+python scripts/run_reset_trial.py --fault normal
+python scripts/package_local_trials.py \
+  --input data/telemetry-fast.csv data/telemetry-repeats.csv \
+    data/telemetry-clean-control.csv data/telemetry-clean-trials.csv \
+    data/telemetry-reset-trials.csv \
+  --ground-truth data/ground_truth.jsonl \
+  --output datasets/local-kubernetes/dec11-live-trials
+python -m selfheal.train \
+  --input datasets/local-kubernetes/dec11-live-trials/telemetry.csv \
+  --report datasets/local-kubernetes/dec11-live-trials/model-evaluation.json \
+  --model-dir /tmp/local-kind-models --horizon-samples 3
 ```
 
-The training command fits Isolation Forest on normal training rows and a
-Random Forest for a three-sample (about 15-second) failure horizon. Keep the
-local model artifacts separate from the public benchmark artifacts: their
-feature schema and evidence are different. The live controller currently uses
-threshold-based incident triggers plus a short-range linear memory trend; its
-LLM proposes a recovery action, while policy and the Kubernetes executor
-control execution.
+The predictor horizon is three observed samples, about 15 seconds at the
+measured cadence. Keep these local models separate from public benchmark
+artifacts, which have different features and labels.
 
 ## Live pipeline evidence
 
-The completed memory-leak run reached 252,383,232 bytes of working-set memory.
-The audit trail records the LLM diagnosis proposing `restart`, the independent
-review agreeing, policy allowing the action, Kubernetes execution, and
-verification returning `healthy`. Exact timestamps and sanitized values are in
-`pipeline-evidence.json`. This one successful run is a demonstration, not a
-repeatable success-rate estimate.
-
-Raw collection output and full audit logs remain in ignored local `data/` files;
-the committed files here are the minimal measured rows and ground truth needed
-to inspect and reproduce the research exercise.
+One completed memory-leak run reached 252,383,232 bytes of working-set memory.
+The audit records the LLM proposing `restart`, an independent review agreeing,
+policy allowing the action, Kubernetes execution, and healthy verification.
+This demonstrates one end-to-end path; it is not a repeated recovery-rate
+estimate.

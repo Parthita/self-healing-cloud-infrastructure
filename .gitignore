@@ -12,12 +12,9 @@ data/*.lock
 data/*.tmp
 data/raw/
 data/processed/
-data/telemetry-live.csv
 reports/*.json
 !reports/aiopsarena-case1.json
 !reports/gaia-metric-detection.json
-models/*.joblib
-models/*.json
 *.py[cod]
 .DS_Store
 data/builds/

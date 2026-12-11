@@ -7,8 +7,6 @@
   "incident_id": "uuid",
   "observed_at": "RFC3339 timestamp",
   "signals": {
-    "anomaly_score": 0.42,
-    "failure_probability": 0.81,
     "metrics": {"cpu_cores": 0.4, "memory_bytes": 123456},
     "log_lines": ["bounded recent log evidence"]
   }

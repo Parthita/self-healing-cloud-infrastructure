@@ -6,12 +6,12 @@ The public benchmark downloads and prepared tables remain under ignored `data/`;
 
 | Dataset | Downloaded here? | Used for | Included in GitHub? |
 |---|---|---|---|
-| AIOpsArena `single/case1` | Yes: 126,544,106-byte archive; processed into 2,241 rows | Offline anomaly and near-term failure evaluation; the local saved model artifacts were trained from this prepared case | No raw/prepared data. The source has no license statement in its repository README and the archive exceeds GitHub's normal 100 MB file limit. The measured report and exact fetch/prepare commands are committed. |
+| AIOpsArena `single/case1` | Yes: 126,544,106-byte archive; processed into 2,241 rows | Offline anomaly and near-term failure evaluation | No raw/prepared data. The source has no license statement in its repository README and the archive exceeds GitHub's normal 100 MB file limit. The measured report and exact fetch/prepare commands are committed. |
 | GAIA Companion `metric_detection` | Yes: 12,811,586-byte archive; processed into 2,833,638 rows | Separate group-held-out point-anomaly evaluation only; not used to train the failure predictor or live Kubernetes controller | No. The processed CSV is ~737 MB. The source repo contains a GPL-2.0 `LICENSE`, while its README says Apache-2.0; resolve that inconsistency before rehosting. Use its official source link. |
 | Project local kind smoke | Yes: one live memory-leak run | Demonstrates fault-time labeling and recovery evidence | Yes: curated 22-row telemetry, ground truth, metadata and caveats are committed. |
 | Project local kind trial set | Yes: 24 live runs (four each for five fault types, four no-injection controls) | Local-feature logistic and Isolation Forest anomaly baselines, Random Forest failure prediction, plus one complete LLM → review → policy → restart → verify path | Yes: 317 measured rows, ground truth, manifest, grouped model evaluation, and sanitized audit evidence are committed. Four runs per injected fault remain too few for production claims. |
 
-**Are those models used by the running demo? No.** AIOpsArena has different features and metric names from the local Prometheus collector. The benchmark artifacts are local outputs; `models/schema.json` records their AIOpsArena training source. The local 24-run set was separately fit and evaluated with run-group holdout. On its 62-row test set, logistic anomaly detection measured 0.571 precision, 0.267 recall, and 0.188 false-positive rate; Isolation Forest measured 0.200 precision, 0.033 recall, and 0.125 false-positive rate; Random Forest failure prediction measured 0.800 precision, 0.216 recall, and 0.080 false-positive rate. These are one small fixed split, with possible carryover in earlier runs. Neither benchmark nor local ML artifact is wired into live recovery. The live controller uses deterministic thresholds, a linear memory trend, LLM diagnosis, and the policy gate. GAIA's point-anomaly data is not a near-term Kubernetes failure target. Do not combine these datasets or describe the benchmark models as validated on the live cluster.
+**Are those models used by the running demo? No.** AIOpsArena has different features and metric names from the local Prometheus collector. The local 24-run set was separately fit and evaluated with run-group holdout. On its 62-row test set, logistic anomaly detection measured 0.571 precision, 0.267 recall, and 0.188 false-positive rate; Isolation Forest measured 0.200 precision, 0.033 recall, and 0.125 false-positive rate; Random Forest failure prediction measured 0.800 precision, 0.216 recall, and 0.080 false-positive rate. These are one small fixed split, with possible carryover in earlier runs. Neither benchmark nor local ML model is wired into live recovery. The live controller uses deterministic thresholds, a linear memory trend, LLM diagnosis, and the policy gate. GAIA's point-anomaly data is not a near-term Kubernetes failure target. Do not combine these datasets or describe the benchmark models as validated on the live cluster.
 
 Preparation scripts retain source labels and file provenance; they do not manufacture missing labels.
 
@@ -35,15 +35,13 @@ The AIOpsArena converter reads timestamp, cmdb_id, kpi_name, value files from th
 python scripts/fetch_datasets.py aiopsarena --scenario single/case1
 python -c 'from selfheal.dataset import prepare_aiopsarena_case; print(prepare_aiopsarena_case("data/raw/aiopsarena/single/case1/Case-1.zip", "data/processed/aiopsarena-single-case1.csv"))'
 python -m selfheal.evaluation --input data/processed/aiopsarena-single-case1.csv --output reports/aiopsarena-case1.json --horizon-samples 12
-python -m selfheal.train --input data/processed/aiopsarena-single-case1.csv --horizon-samples 12
-python -m selfheal.detect --input data/processed/aiopsarena-single-case1.csv
 python scripts/fetch_datasets.py gaia --part metrics
 python -c 'from selfheal.dataset import prepare_gaia_metric_detection; print(prepare_gaia_metric_detection("data/raw/gaia/Companion_Data/metric_detection.zip", "data/processed/gaia-metric-detection.csv"))'
 python -m selfheal.evaluation --input data/processed/gaia-metric-detection.csv --output reports/gaia-metric-detection.json --no-predict
 python scripts/fetch_datasets.py challenge2020 --accept-noncommercial-use --inspect-only
 ```
 
-The AIOpsArena `train` command saves local Isolation Forest and Random Forest `.joblib` files plus a feature schema under ignored `models/`; they are reproducible but not shipped. They do not match the live demo metrics. The GAIA evaluation fits models for its report but does not save or use a Kubernetes predictor.
+The evaluations fit models only to produce their reports. No model is saved or used by the running system.
 
 For live Kubernetes experiments, `selfheal.collector` and `selfheal.faults` record project-run telemetry and experiment start/end times. These are distinct from public benchmark measurements. The 317-row set contains 20 injected-fault trials and four no-injection controls on kind; five trials record a reset, settled baseline, and measured starting state. The measured observations are shared, clearly labeled, and not mixed with public benchmark rows. See [the trial dataset README](../datasets/local-kubernetes/dec11-live-trials/README.md) for counts, reproduction steps, grouped model results, and limitations.
 
@@ -56,10 +54,9 @@ python scripts/package_local_trials.py \
     data/telemetry-reset-trials.csv \
   --ground-truth data/ground_truth.jsonl \
   --output datasets/local-kubernetes/dec11-live-trials
-python -m selfheal.train \
+python -m selfheal.evaluation \
   --input datasets/local-kubernetes/dec11-live-trials/telemetry.csv \
-  --report datasets/local-kubernetes/dec11-live-trials/model-evaluation.json \
-  --model-dir /tmp/local-kind-models \
+  --output datasets/local-kubernetes/dec11-live-trials/model-evaluation.json \
   --horizon-samples 3
 ```
 

@@ -64,15 +64,15 @@ python scripts/package_local_trials.py \
     data/telemetry-reset-trials.csv \
   --ground-truth data/ground_truth.jsonl \
   --output datasets/local-kubernetes/dec11-live-trials
-python -m selfheal.train \
+python -m selfheal.evaluation \
   --input datasets/local-kubernetes/dec11-live-trials/telemetry.csv \
-  --report datasets/local-kubernetes/dec11-live-trials/model-evaluation.json \
-  --model-dir /tmp/local-kind-models --horizon-samples 3
+  --output datasets/local-kubernetes/dec11-live-trials/model-evaluation.json \
+  --horizon-samples 3
 ```
 
 The predictor horizon is three observed samples, about 15 seconds at the
-measured cadence. Keep these local models separate from public benchmark
-artifacts, which have different features and labels.
+measured cadence. Keep these results separate from public benchmark
+results, which use different features and labels.
 
 ## Live pipeline evidence
 

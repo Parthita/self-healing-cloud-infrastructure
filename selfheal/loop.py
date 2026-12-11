@@ -9,9 +9,6 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-import joblib
-import pandas as pd
-
 from . import notify, suggest
 from .audit import record
 from .collector import QUERIES, query_prometheus
@@ -28,7 +25,6 @@ from .config import (
 from .coordination import control_lock
 from .decider import review
 from .executor import current_replicas, execute, recent_logs
-from .features import build_features
 from .forecast import ACT_SECONDS, memory_forecast
 from .org_policy import OrgPolicy
 from .org_policy import load as load_org_policy
@@ -71,26 +67,6 @@ def observe() -> dict:
     if replicas is not None:
         metrics["replicas_available"] = replicas
     return metrics
-
-
-def forecast(metrics: dict) -> float | None:
-    schema_path = Path("models/schema.json")
-    model_path = Path("models/failure_predictor.joblib")
-    history_path = Path("data/telemetry-live.csv")
-    if not schema_path.exists() or not model_path.exists():
-        return None
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    if any(column not in metrics for column in schema.get("metric_columns", [])):
-        return None
-    row = {**metrics, "timestamp": datetime.now(UTC).isoformat()}
-    history = pd.read_csv(history_path) if history_path.exists() else pd.DataFrame()
-    history = pd.concat([history, pd.DataFrame([row])], ignore_index=True).tail(schema.get("window", 12))
-    history_path.parent.mkdir(parents=True, exist_ok=True)
-    history.to_csv(history_path, index=False)
-    features = build_features(history, window=schema.get("window", 12), columns=schema["metric_columns"])
-    model = joblib.load(model_path)
-    classes = list(model.classes_)
-    return float(model.predict_proba(features.tail(1))[:, classes.index(1)][0]) if 1 in classes else 0.0
 
 
 def anomaly_reasons(metrics: dict) -> list[str]:
@@ -136,7 +112,6 @@ def _run_once(mode: str) -> dict:
     metrics = observe()
     # The reactive baseline is alert-only: no prediction, diagnosis or action.
     reactive = mode == "reactive"
-    failure_probability = None if reactive else forecast(metrics)
     reasons = anomaly_reasons(metrics)
     # The baseline stays metric-only, as plain threshold alerting would be.
     logs = [] if reactive else recent_logs(20)
@@ -145,17 +120,14 @@ def _run_once(mode: str) -> dict:
     trend = None if reactive else memory_forecast()
     if trend:
         reasons.append(f"Forecast: memory reaches the alert threshold in about {trend['seconds_to_threshold']} seconds")
-    if failure_probability is not None and failure_probability >= 0.8:
-        reasons.append("trained model predicts failure within its configured horizon")
     arm = {"mode": mode, "dry_run": DRY_RUN}
-    record("telemetry_observed", {**arm, "metrics": metrics, "failure_probability": failure_probability, "anomaly_reasons": reasons}, AUDIT_PATH)
+    record("telemetry_observed", {**arm, "metrics": metrics, "anomaly_reasons": reasons}, AUDIT_PATH)
     if not reasons:
-        return {"healthy": True, "metrics": metrics, "failure_probability": failure_probability, "anomaly_reasons": []}
+        return {"healthy": True, "metrics": metrics, "anomaly_reasons": []}
     incident_id = str(uuid.uuid4())
     incident = {"incident_id": incident_id, "observed_at": datetime.now(UTC).isoformat(),
                 "metrics": metrics, "memory_limit_bytes": MEMORY_LIMIT, "memory_alert_ratio": MEMORY_ALERT_RATIO,
                 "cpu_limit_cores": CPU_LIMIT_CORES,
-                "failure_probability": failure_probability,
                 "anomaly_reasons": reasons, **arm}
     if reactive:
         record("incident_detected", incident, AUDIT_PATH)

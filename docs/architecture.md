@@ -5,15 +5,15 @@
 | Stage | Component | Contract |
 |---|---|---|
 | Observe | selfheal.collector queries local Prometheus | Typed numeric metric values plus scrape errors |
-| Detect | selfheal.loop uses memory, HTTP 5xx and latency guardrails; optional model score | A signal is an alert, never proof of cause |
-| Predict | Optional trained Random Forest model with a saved feature schema | Probability for its recorded sample horizon; disabled when schemas differ |
+| Detect | selfheal.loop uses CPU, memory, restart, HTTP 5xx and latency guardrails plus a log-pattern filter | A signal is an alert, never proof of cause |
+| Predict | selfheal.forecast fits a straight line to recent memory use | Estimated seconds to the alert threshold; not a trained model |
 | Diagnose / Plan | Optional OpenAI-compatible LLM analyzes a bounded packet of metrics, anomaly reasons and up to 20 pod log lines, returning a schema-validated RecoveryProposal; deterministic rules are the no-key/offline fallback | The LLM receives no shell, tools or Kubernetes client; it proposes only |
 | Govern | PolicyEngine checks action/target allowlist, confidence, cooldown, replica ceiling, organisation modes and release availability for rollback | Low confidence requests enter pending approvals |
 | Execute | Kubernetes Python API acts only on the demo-app Deployment: restart, bounded scale-up, or rollback to a recorded known-good release | Rechecks target/action/replica bounds; DRY_RUN defaults true |
 | Verify | Independent Prometheus window after the action | Requires evidence of service traffic and symptom improvement; timeout is unresolved |
 | Record | JSON Lines audit + pending approval/policy state | Incident IDs connect observation, diagnosis, decision, action and verification |
 
-The Streamlit page talks to a host-local FastAPI control API. Bind that API to 127.0.0.1 as documented; do not publish it outside the local machine. The demo fault endpoints are intended for the local kind cluster only.
+The web console is served by a host-local FastAPI control API. Bind that API to 127.0.0.1 as documented; do not publish it outside the local machine. The demo fault endpoints are intended for the local kind cluster only.
 
 ## Control flow
 
@@ -57,11 +57,9 @@ To enable LLM RCA, set `LLM_ENABLED=true` and `LLM_API_KEY`; provider/model defa
 ## API
 
 - GET /health: control API readiness and dry-run state.
-- GET /state: latest Prometheus query values and unavailable metrics.
-- GET /audit: recent append-only audit events.
-- GET /pending: incidents requiring explicit approval.
-- POST /observe: run one monitor cycle.
+- GET /: the web console, with its data and demo controls under /api/.
 - POST /approve/{incident_id}: record approval and request the same policy-checked action.
+- POST /demo/diagnose: run a synthetic incident through diagnosis and policy; executes nothing.
 
-The API has no authentication; loopback binding is part of the local-demo security boundary.
+Approval and policy changes need the administrator token. The API has no user accounts; loopback binding is part of the local-demo security boundary.
 

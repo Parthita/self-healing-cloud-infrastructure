@@ -121,7 +121,6 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
             "memory_alert_ratio": incident.get("memory_alert_ratio", MEMORY_ALERT_RATIO),
             "cpu_limit_cores": incident.get("cpu_limit_cores"),
         },
-        "failure_probability": incident.get("failure_probability"),
         "anomaly_reasons": incident.get("anomaly_reasons", []),
         "logs": (incident.get("logs") or [])[-20:],
         "recent_release": incident.get("recent_release"),
@@ -136,8 +135,6 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
     }
     allowed_evidence.update(str(value) for value in packet["anomaly_reasons"])
     allowed_evidence.update(str(value) for value in packet["logs"])
-    if packet["failure_probability"] is not None:
-        allowed_evidence.add(f"failure_probability={packet['failure_probability']}")
     if packet["memory_bytes_two_minutes_ago"] is not None:
         allowed_evidence.add(f"memory_bytes_two_minutes_ago={packet['memory_bytes_two_minutes_ago']}")
     allowed_evidence.update(f"{key}={value}" for key, value in (packet["memory_forecast"] or {}).items())
@@ -224,9 +221,6 @@ def diagnose(incident: dict) -> RecoveryProposal:
     return diagnose_with_rules(incident)
 
 
-mock_diagnose = diagnose
-
-
 if __name__ == "__main__":
     sample = {
         "incident_id": "demo-incident",
@@ -235,7 +229,6 @@ if __name__ == "__main__":
         "memory_limit_bytes": 268435456,
         "memory_alert_ratio": MEMORY_ALERT_RATIO,
         "cpu_limit_cores": 0.5,
-        "failure_probability": None,
         "anomaly_reasons": [f"memory usage at or above {MEMORY_ALERT_RATIO:.0%} of the demo container limit"],
         "logs": [],
     }

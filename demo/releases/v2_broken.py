@@ -17,7 +17,6 @@ REQUESTS = Counter("demo_requests_total", "Total requests", ["route", "status"])
 LATENCY = Histogram("demo_request_duration_seconds", "Request latency", ["route"])
 ALLOCATED = Gauge("demo_debug_allocated_mb", "Current bounded debug allocation in MB")
 _lock = Lock()
-_retained: list[bytearray] = []
 _leaked: list[bytearray] = []
 MAX_LEAK_MB = 208
 FAIL_AT_LEAK_MB = 168  # Beyond this there is too little memory to serve requests.

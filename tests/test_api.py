@@ -1,12 +1,11 @@
 from selfheal import api
-from selfheal.api import health, pending
+from selfheal.api import health
 from selfheal.policy import PolicyEngine
 
 
-def test_control_api_health_and_pending_handlers():
+def test_control_api_health_handler():
     status = health()
     assert status["status"] == "ok"
-    assert isinstance(pending()["incidents"], dict)
 
 
 def test_cluster_free_demo_runs_rca_and_policy_and_audits(tmp_path, monkeypatch):

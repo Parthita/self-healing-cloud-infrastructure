@@ -80,7 +80,7 @@ def test_reactive_mode_alerts_without_diagnosing_or_acting(monkeypatch):
 
     monkeypatch.setattr(loop, "observe", lambda: metrics)
     monkeypatch.setattr(loop, "record", lambda kind, details, path: events.append(kind))
-    for name in ("forecast", "diagnose", "execute", "recent_logs"):
+    for name in ("memory_forecast", "diagnose", "execute", "recent_logs"):
         monkeypatch.setattr(loop, name, forbidden)
     result = loop._run_once("reactive")
     assert result["healthy"] is False

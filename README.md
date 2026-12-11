@@ -223,6 +223,5 @@ uv run --extra dev ruff check .
 | `tests/` | Test suite |
 | `datasets/` | Local measured trials and clearly marked synthetic data |
 | `docs/` | Runbook, [presentation brief](docs/presentation-brief.md), datasets, experiments and research notes |
-| `dashboard/` | Older Streamlit view |
 
 Current status and next tasks: [handover.md](handover.md).

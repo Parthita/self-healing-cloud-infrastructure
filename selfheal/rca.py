@@ -30,6 +30,23 @@ def diagnose_with_rules(incident: dict) -> RecoveryProposal:
     """Explain measured symptoms with a bounded deterministic rule set."""
     metrics = incident.get("metrics", {})
     release = incident.get("recent_release")
+    statuses = incident.get("pod_statuses") or []
+    pull_errors = [s for s in statuses if s.get("reason") in {"ImagePullBackOff", "ErrImagePull"}]
+    if release and pull_errors:
+        return RecoveryProposal(
+            cause=f"Container image pull failed after release {release['image']} was deployed",
+            evidence=[f"recent_release={release['image']}", f"pod_status={pull_errors[0]['reason']}"],
+            confidence=0.88, action="rollback", target="demo-app",
+            rationale=f"Restore the last healthy image, {release['previous_image']}, then verify recovery.", diagnosis_source="rules",
+        )
+    oom = [s for s in statuses if s.get("reason") == "OOMKilled"]
+    if oom:
+        return RecoveryProposal(
+            cause="Container was terminated by the kernel OOM killer",
+            evidence=[f"pod_status={oom[0]['reason']}", f"exit_code={oom[0].get('exit_code', 137)}"],
+            confidence=0.85, action="restart", target="demo-app",
+            rationale="Restart the deployment to clear retained process memory and verify healthy traffic.", diagnosis_source="rules",
+        )
     if release and metrics.get("http_5xx_per_second", 0) > 0.1:
         errors = [line for line in incident.get("logs") or [] if "Error" in line]
         return RecoveryProposal(
@@ -123,6 +140,7 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
         },
         "anomaly_reasons": incident.get("anomaly_reasons", []),
         "logs": (incident.get("logs") or [])[-20:],
+        "pod_statuses": incident.get("pod_statuses") or [],
         "recent_release": incident.get("recent_release"),
         "memory_bytes_two_minutes_ago": incident.get("memory_bytes_two_minutes_ago"),
         "memory_forecast": incident.get("memory_forecast"),
@@ -138,6 +156,11 @@ def _diagnose_with_llm(incident: dict) -> RecoveryProposal:
     if packet["memory_bytes_two_minutes_ago"] is not None:
         allowed_evidence.add(f"memory_bytes_two_minutes_ago={packet['memory_bytes_two_minutes_ago']}")
     allowed_evidence.update(f"{key}={value}" for key, value in (packet["memory_forecast"] or {}).items())
+    for status in packet["pod_statuses"]:
+        if status.get("reason"):
+            allowed_evidence.add(f"pod_status={status['reason']}")
+        if status.get("exit_code") is not None:
+            allowed_evidence.add(f"exit_code={status['exit_code']}")
     if packet["recent_release"]:
         allowed_evidence.add(f"recent_release={packet['recent_release']['image']}")
     schema = {

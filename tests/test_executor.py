@@ -25,3 +25,50 @@ def test_executor_rejects_unsupported_or_unsafe_requests(action, target, replica
     with pytest.raises(ValueError):
         executor.execute(action, target, replicas)
 
+
+
+def test_pod_statuses_extracts_oomkilled_and_crashloop(monkeypatch):
+    from types import SimpleNamespace
+
+    import kubernetes
+
+    pods = [
+        SimpleNamespace(
+            metadata=SimpleNamespace(name="demo-app-abc"),
+            status=SimpleNamespace(
+                container_statuses=[
+                    SimpleNamespace(
+                        name="app",
+                        restart_count=3,
+                        state=SimpleNamespace(waiting=SimpleNamespace(reason="CrashLoopBackOff"), terminated=None),
+                        last_state=SimpleNamespace(terminated=SimpleNamespace(reason="OOMKilled", exit_code=137)),
+                    )
+                ]
+            ),
+        ),
+        SimpleNamespace(
+            metadata=SimpleNamespace(name="demo-app-def"),
+            status=SimpleNamespace(
+                container_statuses=[
+                    SimpleNamespace(
+                        name="app",
+                        restart_count=1,
+                        state=SimpleNamespace(waiting=None, terminated=None),
+                        last_state=SimpleNamespace(terminated=SimpleNamespace(reason="OOMKilled", exit_code=137)),
+                    )
+                ]
+            ),
+        ),
+    ]
+
+    class FakeCore:
+        def list_namespaced_pod(self, namespace, label_selector=None, limit=None):
+            return SimpleNamespace(items=pods)
+
+    monkeypatch.setattr(kubernetes.config, "load_kube_config", lambda context=None: None)
+    monkeypatch.setattr(kubernetes.client, "CoreV1Api", lambda: FakeCore())
+    findings = executor.pod_statuses()
+    assert len(findings) == 2
+    assert findings[0]["reason"] == "CrashLoopBackOff"
+    assert findings[1]["reason"] == "OOMKilled"
+    assert findings[1]["exit_code"] == 137

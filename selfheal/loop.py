@@ -25,7 +25,7 @@ from .config import (
 )
 from .coordination import control_lock
 from .decider import review
-from .executor import current_replicas, execute, recent_logs
+from .executor import current_replicas, execute, pod_statuses, recent_logs
 from .forecast import ACT_SECONDS, memory_forecast
 from .org_policy import OrgPolicy
 from .org_policy import load as load_org_policy
@@ -108,6 +108,22 @@ def log_signals(logs: list[str]) -> list[str]:
     return [f"{len(hits)} warning or error {noun} in the application logs"] if hits else []
 
 
+def pod_status_reasons(statuses: list[dict]) -> list[str]:
+    """Translate Kubernetes container waiting/termination states into anomaly reasons."""
+    reasons = []
+    for item in statuses:
+        reason = item.get("reason")
+        pod = item.get("pod", "demo-app")
+        exit_code = item.get("exit_code")
+        if reason == "OOMKilled":
+            reasons.append(f"Container in pod {pod} was OOMKilled (exit code {exit_code or 137})")
+        elif reason in {"ImagePullBackOff", "ErrImagePull"}:
+            reasons.append(f"Pod {pod} failed to pull container image ({reason})")
+        elif reason:
+            reasons.append(f"Pod {pod} container state is {reason}")
+    return reasons
+
+
 def _save_pending(incident_id: str, proposal: dict, signals: dict) -> tuple[str, bool]:
     """Keep one open request per action. Returns its ID and whether it is new."""
     path = Path(PENDING_PATH)
@@ -137,8 +153,10 @@ def _run_once(mode: str) -> dict:
     reasons = anomaly_reasons(metrics)
     # The baseline stays metric-only, as plain threshold alerting would be.
     logs = [] if reactive else recent_logs(20)
+    statuses = [] if reactive else pod_statuses()
     metric_reasons = len(reasons)
     reasons += log_signals(logs)
+    reasons += pod_status_reasons(statuses)
     trend = None if reactive else memory_forecast()
     if trend:
         reasons.append(f"Forecast: memory reaches the alert threshold in about {trend['seconds_to_threshold']} seconds")
@@ -163,6 +181,8 @@ def _run_once(mode: str) -> dict:
         notify.detected(incident)
         return {"healthy": False, **incident}
     incident["logs"] = logs
+    if statuses:
+        incident["pod_statuses"] = statuses
     if trend:
         incident["memory_forecast"] = trend
     if metrics["memory_bytes"] >= MEMORY_LIMIT * MEMORY_ALERT_RATIO:
@@ -173,7 +193,8 @@ def _run_once(mode: str) -> dict:
     record("incident_detected", incident, AUDIT_PATH)
     # Line counts change every cycle, so only the kind of signal is compared.
     urgency = None if not trend else "imminent" if trend["seconds_to_threshold"] <= ACT_SECONDS else "approaching"
-    key = (tuple(reasons[:metric_reasons]), len(reasons) > metric_reasons, urgency, release["image"] if release else None)
+    status_key = tuple(sorted(item.get("reason", "") for item in statuses))
+    key = (tuple(reasons[:metric_reasons]), len(reasons) > metric_reasons, status_key, urgency, release["image"] if release else None)
     proposal = _reuse("diagnosis", key, lambda: diagnose(incident))
     record("diagnosis", {"incident_id": incident_id, "source": proposal.diagnosis_source, "model": proposal.model, **proposal.model_dump()}, AUDIT_PATH)
     opinion = None
@@ -245,9 +266,11 @@ def _carry_out(incident_id: str, proposal: RecoveryProposal) -> dict:
     return execution
 
 
-def _verify(incident_id: str, baseline: dict) -> dict:
+def _verify(incident_id: str, baseline: dict, target: str = "demo-app") -> dict:
     verification = ({"verified": False, "status": "not_run_dry_run"} if DRY_RUN
                     else verify_recovery(baseline, settle_seconds=SETTLE_SECONDS))
+    if not DRY_RUN:
+        POLICY.record_verification(target, bool(verification.get("verified")))
     record("verification", {"incident_id": incident_id, **verification}, AUDIT_PATH)
     return verification
 
@@ -314,7 +337,9 @@ def approve(incident_id: str) -> dict:
         Path(PENDING_PATH).write_text(json.dumps(pending, indent=2) + "\n", encoding="utf-8")
     if execution.get("rolled_back_from"):
         suggest.request(incident_id, execution["rolled_back_from"], proposal.cause, proposal.evidence)
-    verification = _verify(incident_id, entry["signals"])
+    if DRY_RUN:
+        POLICY.reset_circuit_breaker(proposal.target)
+    verification = _verify(incident_id, entry["signals"], proposal.target)
     notify.report(incident_id, proposal, execution, verification, entry.get("created_at"))
     return {"incident_id": incident_id, "decision": decision.__dict__, "execution": execution, "verification": verification}
 

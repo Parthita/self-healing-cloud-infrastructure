@@ -43,6 +43,61 @@ def recent_logs(limit: int = 20, since_seconds: int = 60) -> list[str]:
         # prevent metrics-based diagnosis and policy evaluation.
         return []
 
+
+def pod_statuses(limit: int = 4) -> list[dict]:
+    """Inspect container waiting/termination reasons (OOMKilled, CrashLoopBackOff, ImagePullBackOff)."""
+    from kubernetes import client, config
+    from kubernetes.client.exceptions import ApiException
+
+    notable_waiting = {"CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError"}
+    notable_terminated = {"OOMKilled", "Error"}
+    try:
+        try:
+            config.load_kube_config(context=KUBE_CONTEXT)
+        except config.ConfigException:
+            config.load_incluster_config()
+        core = client.CoreV1Api()
+        pods = core.list_namespaced_pod(NAMESPACE, label_selector="app=demo-app", limit=limit).items
+        findings: list[dict] = []
+        for pod in pods:
+            pod_name = getattr(getattr(pod, "metadata", None), "name", None) or "unknown"
+            statuses = getattr(getattr(pod, "status", None), "container_statuses", None) or []
+            for cs in statuses:
+                restarts = int(getattr(cs, "restart_count", 0) or 0)
+                state = getattr(cs, "state", None)
+                waiting = getattr(state, "waiting", None) if state else None
+                if waiting and getattr(waiting, "reason", None) in notable_waiting:
+                    findings.append({
+                        "pod": pod_name,
+                        "container": cs.name,
+                        "state": "waiting",
+                        "reason": waiting.reason,
+                        "exit_code": None,
+                        "restarts": restarts,
+                    })
+                    continue
+                for kind, term in (
+                    ("terminated", getattr(state, "terminated", None) if state else None),
+                    ("last_terminated", getattr(getattr(cs, "last_state", None), "terminated", None)),
+                ):
+                    if not term:
+                        continue
+                    reason = getattr(term, "reason", None)
+                    exit_code = getattr(term, "exit_code", None)
+                    if reason in notable_terminated or (exit_code is not None and exit_code != 0):
+                        findings.append({
+                            "pod": pod_name,
+                            "container": cs.name,
+                            "state": kind,
+                            "reason": reason or f"ExitCode{exit_code}",
+                            "exit_code": exit_code,
+                            "restarts": restarts,
+                        })
+                        break
+        return findings[:limit]
+    except (ApiException, config.ConfigException, OSError, ValueError):
+        return []
+
 def current_replicas() -> int:
     return apps_api().read_namespaced_deployment("demo-app", NAMESPACE).spec.replicas or 0
 

@@ -89,3 +89,20 @@ def test_errors_after_a_release_propose_rollback_with_the_error_line():
     })
     assert proposal.action == "rollback"
     assert error in proposal.evidence
+
+
+def test_rules_handle_oomkilled_and_image_pull_backoff():
+    oom = diagnose({
+        "metrics": {"pod_restarts": 1},
+        "pod_statuses": [{"pod": "demo-app-1", "reason": "OOMKilled", "exit_code": 137}],
+    })
+    assert oom.action == "restart"
+    assert "pod_status=OOMKilled" in oom.evidence
+
+    pull = diagnose({
+        "metrics": {"http_5xx_per_second": 0.0},
+        "recent_release": {"image": "selfheal-demo:rel-bad", "previous_image": "selfheal-demo:0.1", "seconds_ago": 20},
+        "pod_statuses": [{"pod": "demo-app-2", "reason": "ImagePullBackOff", "exit_code": None}],
+    })
+    assert pull.action == "rollback"
+    assert "pod_status=ImagePullBackOff" in pull.evidence

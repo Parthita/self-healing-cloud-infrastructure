@@ -66,3 +66,49 @@ def test_cooldown_blocks_repeated_execution(tmp_path):
     result = second_process.evaluate(proposal())
     assert not result.allowed
     assert "Cooldown" in result.reason
+
+
+def test_circuit_breaker_opens_after_consecutive_unresolved_verifications(tmp_path):
+    engine = PolicyEngine(state_path=tmp_path / "policy.json", circuit_breaker_threshold=2)
+    engine.record_verification("demo-app", verified=False)
+    assert engine.evaluate(proposal()).allowed
+
+    engine.record_verification("demo-app", verified=False)
+    blocked = engine.evaluate(proposal())
+    assert not blocked.allowed
+    assert blocked.requires_approval
+    assert "Circuit breaker open" in blocked.reason
+    assert engine.evaluate(proposal(), human_approved=True).allowed
+
+    engine.record_verification("demo-app", verified=True)
+    assert engine.evaluate(proposal()).allowed
+
+
+def test_hourly_action_budget_requires_approval_when_exhausted(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    state_file = tmp_path / "policy.json"
+    now = datetime.now(UTC)
+    recent = [(now - timedelta(minutes=20)).isoformat(), (now - timedelta(minutes=10)).isoformat()]
+    state_file.write_text(
+        f'{{"demo-app": {{"last_action_at": "{(now - timedelta(minutes=10)).isoformat()}", "action_history": ["{recent[0]}", "{recent[1]}"]}}}}',
+        encoding="utf-8",
+    )
+    engine = PolicyEngine(state_path=state_file, cooldown_seconds=120, max_actions_per_hour=2)
+    result = engine.evaluate(proposal())
+    assert not result.allowed
+    assert result.requires_approval
+    assert "Hourly action budget" in result.reason
+    assert engine.evaluate(proposal(), human_approved=True).allowed
+
+
+def test_legacy_policy_state_format_remains_compatible(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    state_file = tmp_path / "policy.json"
+    old_ts = (datetime.now(UTC) - timedelta(seconds=30)).isoformat()
+    state_file.write_text(f'{{"demo-app": "{old_ts}"}}', encoding="utf-8")
+    engine = PolicyEngine(state_path=state_file, cooldown_seconds=120)
+    result = engine.evaluate(proposal())
+    assert not result.allowed
+    assert "Cooldown" in result.reason

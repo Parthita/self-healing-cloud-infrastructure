@@ -43,7 +43,7 @@ Keep `DRY_RUN=false` only for the already configured local demo cluster. Use the
 
 ### Claims and limitations
 
-- The live controller currently triggers on deterministic telemetry thresholds and a straight-line memory trend. The trained offline ML artifacts are evaluated but do not drive live recovery.
+- The live controller triggers on deterministic telemetry thresholds and a straight-line memory trend. A model trained on public RCAEval data shows an advisory warning when metrics look abnormal; it never drives recovery. It detects, it does not predict, and it misses error-only faults. A separate decision-model estimate of failure within two minutes is advisory; in a small replay it rose during a gradual leak and missed a fast one, so quote no accuracy for it.
 - The 317-row local set is a controlled prototype dataset, not industry-scale data. Report its exact counts from the manifest and do not call it statistically representative.
 - The LLM suggests an action; deterministic policy is the authority that permits or blocks execution.
 - The prototype uses one demo application and Prometheus. It does not yet include Loki, OpenTelemetry traces, a multi-service workload, or node-failure experiments.

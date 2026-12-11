@@ -4,6 +4,7 @@ from __future__ import annotations
 import hmac
 import json
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
@@ -86,6 +87,31 @@ def story(events: list[dict]) -> dict | None:
     return {"trigger": events[0], "stages": stages, "early_warning": warning}
 
 
+def model_warning(events: list[dict], now: datetime | None = None) -> dict | None:
+    """The monitor's latest model assessment, if it is current and abnormal."""
+    latest = next((e for e in reversed(events) if e["event_type"] == "telemetry_observed"), None)
+    if latest is None or not latest["details"].get("model", {}).get("abnormal"):
+        return None
+    age = ((now or datetime.now(UTC)) - datetime.fromisoformat(latest["timestamp"])).total_seconds()
+    return latest["details"]["model"] if age <= 30 else None
+
+
+def risk_estimate(events: list[dict], now: datetime | None = None) -> dict | None:
+    """The latest failure estimate worth showing, while it is still about the near future.
+
+    Every answer is in the audit trail; low ones are not put in front of the operator.
+    """
+    for event in reversed(events):
+        acted = event["event_type"] == "execution" and not event["details"].get("dry_run")
+        if acted or event["event_type"] == "demo_reset":
+            return None  # The situation it described has been changed.
+        if event["event_type"] == "risk_estimate":
+            age = ((now or datetime.now(UTC)) - datetime.fromisoformat(event["timestamp"])).total_seconds()
+            details = event["details"]
+            return details if age <= 90 and details["status"] == "estimated" and details["probability"] >= 0.3 else None
+    return None
+
+
 def _history(seconds: int = 600) -> list[list[float]]:
     now = time.time()
     series = {}
@@ -139,13 +165,16 @@ def overview():
         image = release.current_image()
     except Exception:  # noqa: BLE001 — the page must still load when the cluster is away.
         problem = problem or "The Kubernetes cluster cannot be reached."
+    events = read_events()
     return {
         "service": _service_state(history, replicas),
         "replicas": replicas,
         "image": image,
         "metrics": metrics,
         "history": history,
-        "story": story(read_events()),
+        "story": story(events),
+        "model_warning": model_warning(events),
+        "risk": risk_estimate(events),
         "pending": get_pending(),
         "settling": release.settling(),
         "dry_run": DRY_RUN,

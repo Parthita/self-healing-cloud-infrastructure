@@ -34,6 +34,10 @@ const HEADLINES = { up: "Service operational", failing: "Service degraded", down
 function showStatus(data) {
   $("status").dataset.state = data.service;
   $("headline").textContent = HEADLINES[data.service];
+  $("risk").hidden = !data.risk;
+  $("risk").textContent = data.risk
+    ? `Decision model estimate: ${percent(data.risk.probability)} chance of failing requests within two minutes (asked because of ${data.risk.signals.join(", ")}). An opinion, not a measurement; it triggers no action.`
+    : "";
   const watching = data.analysis_model ? `Diagnosis model: ${data.analysis_model}` : "Diagnosis: built-in rules";
   $("subline").textContent = data.settling ? "Environment reset in progress. Automated actions resume in about one minute." : watching;
   $("fact-pods").textContent = data.replicas ?? "-";
@@ -41,6 +45,10 @@ function showStatus(data) {
   $("fact-mode").textContent = data.mode === "reactive" ? "Alert only" : data.dry_run ? "Dry run" : "Live";
   $("problem").hidden = !data.problem;
   $("problem").textContent = data.problem || "";
+  $("model-warning").hidden = !data.model_warning;
+  $("model-warning").textContent = data.model_warning
+    ? `Model warning: metrics look abnormal compared with the last ten minutes (score ${percent(data.model_warning.score)}). Advice only; it triggers no action.`
+    : "";
 }
 
 /* ---------- stage track ---------- */
@@ -351,7 +359,7 @@ const STEP_NAMES = {
   release_deployed: "Release deployed", fault_injected: "Fault injected", incident_detected: "Anomaly detected",
   diagnosis: "Diagnosis", decision_review: "Secondary validation", policy_decision: "Policy decision",
   execution: "Action", verification: "Verification", human_approval: "Approval",
-  policy_changed: "Policy updated", notification_failed: "Notification failed", code_suggestion: "Code suggestion", demo_reset: "Environment reset", observer_error: "Monitoring error",
+  policy_changed: "Policy updated", model_warning: "Model warning", risk_estimate: "Failure risk estimate", notification_failed: "Notification failed", code_suggestion: "Code suggestion", demo_reset: "Environment reset", observer_error: "Monitoring error",
 };
 
 function describe(type, d) {
@@ -366,6 +374,8 @@ function describe(type, d) {
     case "verification": return d.verified ? "Healthy" : d.status;
     case "human_approval": return d.decision.reason;
     case "policy_changed": return `Updated by ${d.changed_by}`;
+    case "model_warning": return `Metrics look abnormal, score ${percent(d.score)}`;
+    case "risk_estimate": return d.probability == null ? "Unavailable" : `${percent(d.probability)} chance of failure within two minutes`;
     case "observer_error": return d.error;
     case "notification_failed": return d.error;
     case "code_suggestion": return d.problem || d.check;

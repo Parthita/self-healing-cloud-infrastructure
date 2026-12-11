@@ -1,0 +1,13 @@
+{
+  "model": "logistic regression",
+  "features": ["cpu_rel", "mem_rel", "rps_rel", "latency_rel", "error_fraction"],
+  "coefficients": [3.971372, 4.031026, -2.201466, 2.844942, 0.11817],
+  "intercept": -3.868489,
+  "threshold": 0.5,
+  "dataset": "RCAEval RE2 Sock Shop (RE2-SS.zip), https://zenodo.org/records/14590730",
+  "trained_on": "11 December 2026, Google Colab",
+  "samples": 57255,
+  "train_cases": 63,
+  "test_cases": 27,
+  "held_out_cases": {"precision": 0.984, "recall": 0.961, "false_positive_rate": 0.004, "unfaulted_services_flagged_after_a_fault": 0.133}
+}

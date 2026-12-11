@@ -18,6 +18,8 @@ A local kind cluster runs one demo service with steady traffic. The monitor read
 | Second opinion | `perplexity/pplx-decider-v1.3:free`. It can only hold an action for approval, never permit one |
 | Policy gate | Built-in hard limits, plus an organisation policy set from the console or `/api/policy` |
 | Prediction | Straight-line memory trend (`selfheal/forecast.py`), not a trained model. Warns, then the AI may restart early |
+| Model warning | Logistic regression trained on public RCAEval data (`selfheal/anomaly.py`). Console warning only; see the README for what it catches and misses |
+| Failure estimate | Decision model asked while requests still succeed and something is flagged (`selfheal/risk.py`). Advice only; see the README for the replay results |
 | Log alerts | A pattern filter flags warnings and errors; the LLM reads only the flagged window |
 | Recovery actions | Restart, scale up, scale back to one idle pod, roll back to the last healthy demo image |
 | Console | Web page at `http://127.0.0.1:8080`: live incident, policy gate, audit trail |
@@ -64,13 +66,14 @@ An approval-gated restart was also run end to end: policy held it, a token-authe
 ### Checked on 11 December (AI models and Google Chat switched off)
 
 - `scripts\start-demo.ps1` with Docker Desktop stopped: everything came up in about 80 seconds.
+- The same with the cluster containers stopped too **failed**: Docker crashed on a leftover `%LOCALAPPDATA%\docker-secrets-engine\engine.sock`. The script now moves that folder aside, and a repeat from the same stopped state then brought everything up.
 - **Build and deploy** in the console with `v2_broken.py`: refused without the token, then deployed, rolled back by the rules and verified healthy.
 - **Save policy** in the console: a wrong token refused, a correct one saved. A held scale-out was then approved on screen.
 - Automatic scale-down from two pods to one, about five minutes after the scale-out, verified healthy.
 
 ### Not tried yet
 
-- A full Windows restart (only Docker Desktop was restarted).
+- The start script after a full Windows restart.
 - The above with the AI models and Google Chat switched on.
 - A full reactive-baseline trial on the cluster.
 - Matched reactive/self-healing runs with the same fault and workload.
@@ -111,7 +114,7 @@ Restart the API and monitor after changing `.env`. Policy changes made in the co
 
 ## Gotchas
 
-- Docker Desktop can crash at startup on leftover socket files. The start script renames `%LOCALAPPDATA%\Docker\run` and tries again.
+- Docker Desktop can crash at startup on leftover socket files. The start script renames `%LOCALAPPDATA%\Docker\run` and `%LOCALAPPDATA%\docker-secrets-engine` before starting it. If an error dialog is open, choose Quit and run the script again.
 - Closing a terminal that launched Docker Desktop can shut Docker down.
 - After **Reset environment**, the monitor stays quiet for 75 seconds. Wait about 90 before the next failure.
 - There is a 120-second cooldown between actions.
@@ -121,7 +124,7 @@ Restart the API and monitor after changing `.env`. Policy changes made in the co
 
 ## Be truthful in the presentation
 
-- Live detection uses thresholds and log patterns, **not** the offline machine-learning models. Predict is a straight-line memory trend, not trained ML.
+- Incidents come from thresholds and log patterns. The RCAEval model only warns; the older local models are offline only. Predict is a straight-line memory trend, not trained ML.
 - Public benchmark results are poor: on AIOpsArena, Isolation Forest and the predictor flagged every normal test sample.
 - A rollback returns to the previous version. It does not fix the code.
 - Kubernetes already restarts a single crashed pod; do not claim that as this system's recovery.

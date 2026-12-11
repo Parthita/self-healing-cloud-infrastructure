@@ -48,15 +48,18 @@ def run(tmp_path, listening="$null"):
 
 def test_cold_start_brings_up_docker_the_cluster_and_every_part(tmp_path):
     (tmp_path / "Docker" / "run").mkdir(parents=True)
+    (tmp_path / "docker-secrets-engine").mkdir()
     output = run(tmp_path)
     assert output.index("CALL desktop") < output.index("CALL docker start") < output.index("CALL part")
     parts = [line for line in output.splitlines() if line.startswith("CALL part")]
     assert len(parts) == 4
     for expected in ("9090:9090", "8081:8000", "selfheal.api:app", "selfheal.loop"):
         assert any(expected in line for line in parts), expected
-    # Leftover socket folder is moved aside before Docker Desktop starts.
+    # Leftover socket folders are moved aside before Docker Desktop starts.
     assert not (tmp_path / "Docker" / "run").exists()
     assert list((tmp_path / "Docker").glob("run.stale-*"))
+    assert not (tmp_path / "docker-secrets-engine").exists()
+    assert list(tmp_path.glob("docker-secrets-engine.stale-*"))
 
 
 def test_running_it_again_skips_parts_that_are_listening(tmp_path):

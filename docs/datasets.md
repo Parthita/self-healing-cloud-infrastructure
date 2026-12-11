@@ -13,6 +13,8 @@ The public benchmark downloads and prepared tables remain under ignored `data/`;
 
 **Are those models used by the running demo? No.** AIOpsArena has different features and metric names from the local Prometheus collector. The local 24-run set was separately fit and evaluated with run-group holdout. On its 62-row test set, logistic anomaly detection measured 0.571 precision, 0.267 recall, and 0.188 false-positive rate; Isolation Forest measured 0.200 precision, 0.033 recall, and 0.125 false-positive rate; Random Forest failure prediction, scored on the 32 test rows taken outside a fault, measured 0.857 precision, 0.462 recall, and 0.053 false-positive rate. These are one small fixed split, with possible carryover in earlier runs. Neither benchmark nor local ML model is wired into live recovery. The live controller uses deterministic thresholds, a linear memory trend, LLM diagnosis, and the policy gate. GAIA's point-anomaly data is not a near-term Kubernetes failure target. Do not combine these datasets or describe the benchmark models as validated on the live cluster.
 
+**RCAEval RE2 Sock Shop** ([Zenodo](https://zenodo.org/records/14590730), `RE2-SS.zip`, 246 MB) trains the live abnormal-metrics warning in `selfheal/anomaly.py`. Zenodo labels it CC BY 4.0 while the project README says MIT; cite the source either way. It was downloaded inside Google Colab and is not stored here.
+
 Preparation scripts retain source labels and file provenance; they do not manufacture missing labels.
 
 ## Source assessment

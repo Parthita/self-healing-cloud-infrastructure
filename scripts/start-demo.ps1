@@ -13,10 +13,13 @@ function Start-Part($name, $port, $command) {
 }
 
 if (-not (Test-Docker)) {
-    # Docker Desktop can crash on leftover socket files; move them aside first.
-    $run = Join-Path $env:LOCALAPPDATA 'Docker\run'
-    if (-not (Get-Process 'com.docker.backend' -ErrorAction SilentlyContinue) -and (Test-Path $run)) {
-        Rename-Item $run ('run.stale-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    # Docker Desktop can crash on leftover socket files; move their folders aside first.
+    if (-not (Get-Process 'com.docker.backend' -ErrorAction SilentlyContinue)) {
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        foreach ($folder in 'Docker\run', 'docker-secrets-engine') {
+            $path = Join-Path $env:LOCALAPPDATA $folder
+            if (Test-Path $path) { Rename-Item $path ((Split-Path $path -Leaf) + ".stale-$stamp") }
+        }
     }
     Start-Process 'C:\Program Files\Docker\Docker\Docker Desktop.exe'
     Write-Host 'Waiting for Docker...'

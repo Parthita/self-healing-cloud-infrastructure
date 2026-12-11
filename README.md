@@ -38,6 +38,29 @@ flowchart LR
   I --> H
 ```
 
+## Abnormal-metrics model
+
+A logistic regression trained in Google Colab on the public [RCAEval](https://zenodo.org/records/14590730) RE2 Sock Shop data ([paper](https://arxiv.org/abs/2412.17015)). It compares CPU, memory, request rate, p95 latency and error share with the service's own recent level, and shows a **model warning** in the console. It never creates an incident or triggers an action. It detects abnormal behaviour; it does not predict failures in advance.
+
+- Training code: [notebooks/train_anomaly_model.py](notebooks/train_anomaly_model.py). Weights: [selfheal/anomaly_model.json](selfheal/anomaly_model.json).
+- Held-out public cases (27 of 90): precision 0.984, recall 0.961, false-positive rate 0.004. It also flagged 13% of samples from services that were not faulted, partly knock-on effects.
+- Local cluster, one fresh run per fault, 11 December: no warnings in 124 healthy samples (the same samples that set each run's normal level). It warned at 9 s for a memory leak (threshold alert 14 s), 59 s for a gradual leak (164 s) and 10 s for a traffic surge (59 s). A second gradual leak with the monitor running warned at 70 s, with the memory threshold at 199 s. It **missed** connection pool exhaustion, which shows only as errors. The existing memory trend warns about as early on the gradual leak.
+- On the older 317-row local set it caught about 10% of fault samples. Many of those runs show no metric change during the fault.
+
+## Failure estimate
+
+While requests still succeed, and only if the model, the logs or the memory trend raise a flag, the decision model is asked at most once a minute whether requests will be failing within two minutes. It runs in the background and triggers nothing. The console shows answers of 30% or more; the audit trail keeps all of them.
+
+Replay of recorded moments on 11 December, one run per fault:
+
+| Recorded moment | Estimate | Requests failed within 2 minutes |
+|---|---:|---|
+| Gradual leak, 60 / 90 / 120 s after it began | 8% / 48% / 69% | Yes |
+| Fast memory leak, 10 s after it began | 4% | Yes |
+| Traffic surge, four moments | 2 to 3% | No (the last two records end before 2 minutes) |
+
+It is an opinion that rises as a slow fault develops, not a calibrated probability. These few moments cannot give an accuracy figure. Sudden faults cannot be predicted. It needs `DECIDER_ENABLED=true`. In a live gradual leak with the monitor on, the console showed 81% at 131 seconds.
+
 ## Demonstrated failures
 
 One test run each on a local cluster. These show that the paths work; they are not research results.
@@ -198,7 +221,7 @@ An earlier 22-row single trial is in [datasets/local-kubernetes/memory-leak-smok
 
 ## Limitations
 
-- Live detection uses thresholds and log patterns, not trained machine-learning models.
+- Incidents are raised by thresholds and log patterns. The trained model only warns.
 - The forecast is a straight-line fit to memory use. It does not predict other failures.
 - Rollback restores the previous version; it does not fix code.
 - One demo service on one machine, not a multi-service application.

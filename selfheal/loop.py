@@ -9,7 +9,8 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import notify, suggest
+from . import notify, risk, suggest
+from .anomaly import live_assessment
 from .audit import record
 from .collector import QUERIES, query_prometheus
 from .config import (
@@ -43,6 +44,7 @@ POLICY = PolicyEngine()
 MODEL_REUSE_SECONDS = 30
 SETTLE_SECONDS = 30  # Let the action take effect before judging it.
 _model_answers: dict = {}
+_model_warned = {"active": False}
 
 
 def _reuse(kind: str, key: tuple, ask):
@@ -87,6 +89,18 @@ def anomaly_reasons(metrics: dict) -> list[str]:
     return reasons
 
 
+def _model_opinion(mode: str) -> dict:
+    """The trained model only informs the operator: it is not a reason to diagnose or act."""
+    assessment = None if mode == "reactive" else live_assessment()
+    if assessment is None:
+        return {}
+    # One audit entry when a warning starts, not one for every cycle it lasts.
+    if assessment["abnormal"] and not _model_warned["active"]:
+        record("model_warning", {"score": assessment["score"]}, AUDIT_PATH)
+    _model_warned["active"] = assessment["abnormal"]
+    return {"model": assessment}
+
+
 def log_signals(logs: list[str]) -> list[str]:
     """Cheap first pass over the log stream; the model only reads flagged windows."""
     hits = [line for line in logs if LOG_SIGNALS.search(line)]
@@ -129,9 +143,12 @@ def _run_once(mode: str) -> dict:
     if trend:
         reasons.append(f"Forecast: memory reaches the alert threshold in about {trend['seconds_to_threshold']} seconds")
     arm = {"mode": mode, "dry_run": DRY_RUN}
-    record("telemetry_observed", {**arm, "metrics": metrics, "anomaly_reasons": reasons}, AUDIT_PATH)
+    opinion = _model_opinion(mode)
+    record("telemetry_observed", {**arm, **opinion, "metrics": metrics, "anomaly_reasons": reasons}, AUDIT_PATH)
+    if not reactive:
+        risk.request(metrics, logs, trend, opinion.get("model"))
     if not reasons:
-        result = {"healthy": True, "metrics": metrics, "anomaly_reasons": []}
+        result = {"healthy": True, "metrics": metrics, "anomaly_reasons": [], **opinion}
         scaled = None if reactive else _scale_back(metrics)
         if scaled:
             result["scale_down"] = scaled

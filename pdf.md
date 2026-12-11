@@ -81,9 +81,10 @@ feed deterministic threshold and pattern checks. A memory-trend estimator can
 warn about gradual growth. When a signal is detected, the monitor builds a
 small incident packet and asks an OpenAI-compatible LLM for an evidence-backed
 cause and proposed action. A deterministic policy layer checks the action
-before a typed Kubernetes executor can restart, scale up or back to one pod, or conditionally roll
-back the demo Deployment. Prometheus telemetry verifies recovery, and decisions
-are written to an audit log.
+before a typed Kubernetes executor can restart, scale up (up to four pods;
+scale-down is disabled except on manual reset), or conditionally roll back the
+demo Deployment. Prometheus telemetry verifies recovery, and decisions are
+written to an audit log.
 
 The repository includes measured fault-injection data from a local `kind`
 cluster, two public benchmark experiments, and a separately labeled synthetic
@@ -142,12 +143,17 @@ execution, verification, and audit.
    actions have a 120-second minimum cooldown. A second-opinion model may
    question or hold an action; it cannot authorize an action that policy blocks.
 7. **Execute:** the Kubernetes Python client acts only on the demo app in the
-   configured namespace. Supported actions include restart, bounded scale-up and idle scale-down,
-   and rollback to a recorded known-good image when an eligible recent release
-   exists. Dry-run is the default.
-8. **Verify and audit:** after an action, the verifier waits for the change to
-   settle and checks new Prometheus signals such as successful traffic, 5xx,
-   and memory. Each decision stage is recorded in JSONL audit data.
+   configured namespace. Supported actions include restart, bounded scale-up
+   (scale-down is disabled except on manual reset), and rollback to a recorded
+   known-good image when an eligible recent release exists. Dry-run is the
+   default.
+8. **Verify, suggest, and audit:** after an action, the verifier waits 30 seconds
+   to settle and checks new Prometheus signals such as successful `/work`
+   traffic, 5xx rate, and memory. After a rollback, an asynchronous helper
+   (`selfheal/suggest.py`) can request a syntax-checked unified diff for
+   developer review without modifying or deploying code. Each decision stage is
+   recorded in JSONL audit data, and optional Google Chat webhook alerts may be
+   sent asynchronously.
 
 The policy engine, not the LLM or ML model, is the authority that permits an
 action. The LLM proposes; the typed executor applies only permitted operations.
@@ -156,13 +162,13 @@ action. The LLM proposes; the typed executor applies only permitted operations.
 
 | Component | Implemented behavior | Current research status |
 |---|---|---|
-| Local cluster and demo app | `kind`, one demo Deployment, load generator | Laptop prototype |
-| Observability | Prometheus metrics and bounded Kubernetes pod logs | No Loki, OpenTelemetry traces, or multi-service telemetry |
-| Fault injection | Project-owned Python scenarios with experiment IDs and labels | Chaos Mesh is not installed/integrated |
+| Local cluster and demo app | `kind`, `demo-app` Deployment (`168 MB` leak failure threshold), `storefront` (`Campus Store`), load generator | Laptop prototype; `demo-app` and `storefront` run on `127.0.0.1` |
+| Observability | Prometheus metrics (`demo_requests_total`, `store_requests_total`) and bounded Kubernetes pod logs | No Loki, OpenTelemetry traces, or multi-service telemetry |
+| Fault injection | Project-owned Python scenarios (`selfheal.scenarios`, `selfheal.faults`) with experiment IDs and labels | Chaos Mesh is not installed/integrated |
 | Live detection | Thresholds and log patterns | Deterministic; not learned anomaly detection |
 | Live prediction | Straight-line memory trend | Limited to gradual memory growth; not ML |
-| LLM RCA/planning | JSON-shaped, evidence-bounded proposal with rules fallback | Integration demonstrated; RCA accuracy not statistically evaluated |
-| Governance/action | Policy, approvals, audit, restart/scale/conditional rollback | Bounded to local demo app |
+| LLM RCA/planning | JSON-shaped, evidence-bounded proposal with rules fallback, plus async post-rollback diff suggestion | Integration demonstrated; RCA accuracy not statistically evaluated |
+| Governance/action | Policy, approvals, audit, restart/scale-up/conditional rollback | Bounded to `demo-app`; scale-down disabled; 85 unit/integration tests and `ruff` pass |
 | Offline ML | Isolation Forest, logistic comparator, Random Forest | Evaluated offline; weak scores; not used by live recovery |
 
 ## 3. Data and experimental setup
@@ -221,13 +227,16 @@ groups (62 rows).
 |---|---:|---:|---:|---:|---:|
 | Logistic anomaly baseline | 0.571 | 0.267 | 0.364 | 0.188 | 134.05 |
 | Isolation Forest anomaly detector | 0.200 | 0.033 | 0.057 | 0.125 | 89.37 |
-| Random Forest, next 3 samples | 0.857 | 0.462 | 0.600 | 0.053 | 37.63 |
+| Random Forest, next 3 samples | 0.800 | 0.216 | 0.340 | 0.080 | 57.20 |
 
-The Random Forest is scored on the 32 test rows taken outside a fault (13
-followed by one). Its 0.857 precision must be read with its 0.462 recall: it
-misses more than half of the coming failures. The low recall and high false-alarm rates make
-these models unsuitable as autonomous recovery triggers. The test set is small
-and comes from one fixed grouped split, so scores are exploratory.
+The Random Forest achieves 0.800 precision (PR-AUC 0.741) on the six-run, 62-row
+held-out test set, but its 0.216 recall means it misses most coming failures and
+still produces 57.20 false alarms per hour. Additionally, `label_future_failures()`
+in `selfheal/dataset.py` currently marks samples already inside a fault as
+positive targets and must be fixed before retraining on local data. The low
+recall and high false-alarm rates make these models unsuitable as autonomous
+recovery triggers. The test set is small and comes from one fixed grouped split,
+so scores are exploratory.
 
 ### Public benchmark findings
 
@@ -235,8 +244,7 @@ and comes from one fixed grouped split, so scores are exploratory.
 three event intervals. A chronological, purged split is used because this is a
 single case. At the evaluated thresholds, Isolation Forest and the future
 failure Random Forest each had 1.0 recall but also 1.0 false-positive rate
-(precision 0.045 and 0.057 respectively; the prediction figure was
-computed before the prediction-label fix of 11 December 2026 and not re-run since). Logistic regression had 0.076
+(precision 0.045 and 0.057 respectively). Logistic regression had 0.076
 precision, 0.500 recall, and 0.284 false-positive rate. These are poor alert
 operating points; the models flag too many normal samples.
 
@@ -274,7 +282,11 @@ seconds, healthy at 161), bad release (detected at 12, healthy at 86), memory
 leak (25, 43), stuck connections (2, 162), traffic spike (57, 98), and all
 pods down (2, 43). These are one-off demonstrations, not a matched benchmark;
 per-trial raw telemetry/audit bundles are not all committed. Do not aggregate
-them into an asserted recovery rate or MTTD/MTTR result.
+them into an asserted recovery rate or MTTD/MTTR result. Similarly,
+`reports/trial-comparison.json` (from `selfheal.trial_report`) currently holds
+only two `memory-leak` trials (`selfheal` versus `selfheal_dry_run`) and zero
+`reactive` baseline trials, so a matched reactive comparison is not yet
+measured.
 
 ## 6. Limitations and next work
 
@@ -359,8 +371,8 @@ offline experiments and do not trigger live recovery.
 
 | Item | State for the demo |
 |---|---|
-| Local `kind` cluster, demo application, load generator | Implemented; start script expects existing cluster containers |
-| Prometheus and incident console | Implemented; console at `http://127.0.0.1:8080` |
+| Local `kind` cluster, `demo-app`, `storefront`, load generator | Implemented; start script expects existing cluster containers |
+| Prometheus, incident console, and Campus Store | Implemented; console at `http://127.0.0.1:8080`, storefront at `http://127.0.0.1:8081` |
 | Python fault-injection controls | Implemented for selected app-level scenarios |
 | LLM diagnosis proposal | Implemented when provider is configured/available; evidence packet is bounded; rules fallback is visible |
 | Policy, approval path, execution, audit, verification | Implemented and exercised in one-off scenarios |
@@ -418,6 +430,7 @@ metrics to populate. Open:
 
 ```text
 http://127.0.0.1:8080
+http://127.0.0.1:8081
 ```
 
 For an API health check in a second PowerShell window:
@@ -487,8 +500,9 @@ datasets/local-kubernetes/dec11-live-trials/model-evaluation.json
 ```
 
 Say that the local evaluation uses an experiment-group holdout (18 train
-runs, six test runs, 62 test rows). The Random Forest has 0.857 precision but
-0.462 recall on the 32 rows outside a fault; it misses more than half. Isolation Forest recall is 0.033.
+runs, six test runs, 62 test rows). The Random Forest has 0.800 precision but
+0.216 recall (F1 0.340, false-positive rate 0.080); it misses most coming
+failures. Isolation Forest recall is 0.033.
 These are preliminary results, and neither local fitted model currently
 controls the live loop. The live demo’s “predict” element is a straight-line
 memory trend, not the trained model.

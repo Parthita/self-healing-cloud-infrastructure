@@ -41,23 +41,23 @@ The memory-leak run predates the 30-second wait before verification. The stuck-c
 
 These are one-off smoke measurements, not repeated experiments. Their per-trial telemetry/audit bundle is not committed, so do not report them as statistical results.
 
-### New local dataset run (2026-12-10)
+### Expanded local dataset (2026-12-11)
 
-Nineteen bounded runs were collected from the local kind cluster at about five-second intervals: three runs in each of five fault scenarios and four no-injection controls. The shareable bundle is `datasets/local-kubernetes/dec11-live-trials/`.
+Twenty-four bounded runs were collected from the local kind cluster at about five-second intervals: four runs in each of five fault scenarios and four no-injection controls. The shareable bundle is `datasets/local-kubernetes/dec11-live-trials/`.
 
 | Scenario | Runs | Rows | Label counts |
 |---|---:|---:|---:|
 | No-injection control | 4 | 105 | 105 normal |
-| Memory leak | 3 | 35 | 16 fault |
-| HTTP 5xx | 3 | 35 | 23 fault |
-| Memory pressure | 3 | 31 | 11 fault |
-| Pod crash | 3 | 29 | 11 fault |
-| Traffic spike | 3 | 27 | 9 fault |
-| **Total** | **19** | **262** | **192 normal, 70 fault** |
+| Memory leak | 4 | 46 | 19 fault |
+| HTTP 5xx | 4 | 46 | 32 fault |
+| Memory pressure | 4 | 42 | 14 fault |
+| Pod crash | 4 | 40 | 15 fault |
+| Traffic spike | 4 | 38 | 12 fault |
+| **Total** | **24** | **317** | **225 normal, 92 fault** |
 
-An earlier memory-pressure attempt failed because the demo port-forward was unavailable; its unlabeled rows were excluded. A later bounded rerun completed. The latest control was collected after `selfheal.release --reset`, a 75-second settle, and a measured 39.4 MB starting memory; that pretrial state is recorded in ground truth. Earlier runs were sequential without a mandatory reset each time, so cross-run state may carry over. The completed memory-leak cycle has a committed sanitized audit excerpt: at 252,383,232 bytes, the LLM proposed restart, the independent review agreed, policy allowed it, Kubernetes executed it, and verification returned healthy. See `pipeline-evidence.json` in the dataset bundle.
+Five runs (one control plus one for each of HTTP 5xx, memory pressure, pod crash, and traffic spike) were collected after an explicit Kubernetes reset, an 80-second settle, and a healthy measured baseline. Their pretrial metrics are recorded in ground truth. Nineteen earlier runs may retain cross-run state. The completed memory-leak cycle has a committed sanitized audit excerpt: at 252,383,232 bytes, the LLM proposed restart, the independent review agreed, policy allowed it, Kubernetes executed it, and verification returned healthy. See `pipeline-evidence.json` in the dataset bundle.
 
-Three local ML baselines were fit on 14 run IDs and evaluated on five held-out IDs (87 samples). Logistic anomaly detection measured 0.545 precision, 0.462 recall, and 0.068 false-positive rate; Isolation Forest measured 0 precision/recall and 0.162 false-positive rate; the Random Forest 15-second failure predictor measured 0.273 precision, 0.188 recall, and 0.113 false-positive rate. Results are weak and unstable on one split, especially given possible cross-run carryover. The models are not wired into live recovery; the current live controller still uses deterministic thresholds and a linear memory trend before LLM diagnosis and policy.
+Three local ML baselines were fit on 18 run IDs and evaluated on six held-out IDs (62 samples). Logistic anomaly detection measured 0.571 precision, 0.267 recall, and 0.188 false-positive rate; Isolation Forest measured 0.200 precision, 0.033 recall, and 0.125 false-positive rate; the Random Forest 15-second failure predictor measured 0.800 precision, 0.216 recall, and 0.080 false-positive rate. These are results from one small split, not stable estimates. The models are not wired into live recovery; the current live controller still uses deterministic thresholds and a linear memory trend before LLM diagnosis and policy.
 
 An approval-gated restart was also run end to end: policy held it, a token-authenticated approval released it, and the service was verified healthy.
 
@@ -120,12 +120,12 @@ Restart the API and monitor after changing `.env`. Policy changes made in the co
 1. Rehearse bad-release upload → detection → policy → rollback → independent verification. Record a screen video.
 2. Exercise the console policy-save and upload flows and `scripts/start-demo.ps1` after a clean restart; those paths are marked untried above.
 3. Run a small matched reactive/self-healing experiment using the same fault/workload and save telemetry, ground truth, audit, and `selfheal.trial_report` output together.
-4. Collect more repeated and matched reactive/self-healing local trials before treating the 18-run dataset or its ML scores as reliable. The current live controller still uses thresholds and a straight-line memory trend; neither the public nor local fitted model drives recovery.
+4. Collect additional repeated and matched reactive/self-healing local trials before treating this dataset or its ML scores as reliable. The current live controller still uses thresholds and a straight-line memory trend; neither the public nor local fitted model drives recovery.
 5. Keep Loki, OpenTelemetry, node faults, RAG, and more complex ML outside the five-hour demo closeout unless the core demo and report are already verified.
 
 ## Data and research
 
-- Published project-owned datasets: `datasets/local-kubernetes/memory-leak-smoke/` (22 samples from one memory-leak run) and `datasets/local-kubernetes/dec11-live-trials/` (262 samples across 19 runs, five fault scenarios, and four no-injection controls). The latter includes ground truth, grouped model evaluation, a manifest, and sanitized end-to-end audit evidence. Together they contain 284 measured local rows, still a controlled prototype dataset rather than industry-scale data.
+- Published project-owned datasets: `datasets/local-kubernetes/memory-leak-smoke/` (22 samples from one memory-leak run) and `datasets/local-kubernetes/dec11-live-trials/` (317 samples across 24 runs, five fault scenarios, and four no-injection controls). The latter includes ground truth, grouped model evaluation, a manifest, and sanitized end-to-end audit evidence. Together they contain 339 measured local rows, still a controlled prototype dataset rather than industry-scale data.
 - Raw experiment files under ignored local `data/` include failed attempts; the package script filters them out using completed ground-truth status.
 - Fault labels now run from injection until the service is healthy for three samples, or to the end of the trial.
 - Public benchmark data: ignored local processed files contain 2,241 AIOpsArena rows and 2,833,638 GAIA point-anomaly rows. The sources and their rights caveats, fit/evaluation commands, and reports are in [docs/datasets.md](docs/datasets.md) and [docs/experiments.md](docs/experiments.md). Do not commit those large public files.

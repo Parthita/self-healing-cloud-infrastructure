@@ -94,7 +94,7 @@ def package(inputs: list[str], ground_truth: str, output: str) -> dict:
             "Only completed runs are included; failed or incomplete collection attempts are excluded.",
             "One run is one experimental group. These data do not establish production performance.",
             "Fault-impact labels can continue after injection ends until the collector observes recovery.",
-            "Trials were run sequentially without a mandatory workload reset between every run; residual state may carry over. Group holdout prevents same-run leakage but not cross-run carryover.",
+            f"{sum('pretrial_reset_at_utc' in trial for trial in trials)} of {len(trials)} runs record a Kubernetes workload reset, settled baseline, and measured pretrial metrics; earlier runs may carry residual state. Group holdout prevents same-run leakage but not cross-run carryover.",
         ],
     }
     (destination / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

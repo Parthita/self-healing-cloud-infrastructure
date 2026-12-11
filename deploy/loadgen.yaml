@@ -23,7 +23,7 @@ spec:
               import time, urllib.request
               while True:
                   try:
-                      urllib.request.urlopen("http://demo-app:8000/work?iterations=1000", timeout=3).read()
+                      urllib.request.urlopen("http://storefront:8000/api/products", timeout=5).read()
                   except Exception:
                       pass
                   time.sleep(0.5)

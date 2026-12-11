@@ -24,6 +24,7 @@
     <button class="tab" data-view="live" aria-current="page">Incident monitor</button>
     <button class="tab" data-view="policy">Recovery policy</button>
     <button class="tab" data-view="audit">Audit trail</button>
+    <a class="tab" href="http://127.0.0.1:8081" target="_blank" rel="noopener">Open storefront</a>
   </nav>
 
   <p class="problem" id="problem" hidden></p>
@@ -35,7 +36,7 @@
       <div class="primary">
         <section class="panel">
           <div class="panel-head">
-            <h2>Request throughput (per second)</h2>
+            <h2>User requests through the storefront (per second)</h2>
             <ul class="legend">
               <li><span class="key ok"></span>Successful <b id="now-ok">-</b></li>
               <li><span class="key failed"></span>Failed <b id="now-failed">-</b></li>
@@ -52,6 +53,7 @@
 
         <section class="panel">
           <h2>Application deployment</h2>
+          <p class="hint">A faulty release should be undone. <span class="fix rollback">Expected: Rollback</span></p>
           <label class="drop" id="drop">
             <input type="file" id="file" accept=".py">
             <span id="file-name">Select or drop a Python (.py) file</span>
@@ -62,11 +64,11 @@
         <section class="panel">
           <h2>Fault injection</h2>
           <div class="faults">
-            <button class="button" data-scenario="slow-leak">Gradual memory leak<small>Memory rises over three minutes, to show forecasting</small></button>
-            <button class="button" data-scenario="memory-leak">Memory leak<small>Raises memory usage toward the container limit</small></button>
-            <button class="button" data-scenario="stuck-pool">Connection pool exhaustion<small>Requests fail while resource metrics remain normal</small></button>
-            <button class="button" data-scenario="traffic-spike">Traffic surge<small>Drives CPU usage to saturation</small></button>
-            <button class="button" data-scenario="pods-down">Service outage<small>Removes all running application pods</small></button>
+            <button class="button" data-scenario="slow-leak">Gradual memory leak<small>Memory rises over three minutes, to show forecasting</small><span class="fix restart">Expected: Restart</span></button>
+            <button class="button" data-scenario="memory-leak">Memory leak<small>Raises memory usage toward the container limit</small><span class="fix restart">Expected: Restart</span></button>
+            <button class="button" data-scenario="stuck-pool">Connection pool exhaustion<small>Requests fail while resource metrics remain normal</small><span class="fix restart">Expected: Restart</span></button>
+            <button class="button" data-scenario="traffic-spike">Traffic surge<small>Drives CPU usage to saturation</small><span class="fix scale">Expected: Scale out</span></button>
+            <button class="button" data-scenario="pods-down">Service outage<small>Removes all running application pods</small><span class="fix scale">Expected: Scale out</span></button>
           </div>
           <button class="button quiet" id="reset">Reset environment</button>
         </section>

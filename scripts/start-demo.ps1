@@ -27,18 +27,32 @@ if (-not (Test-Docker)) {
     }
 }
 
-docker start selfheal-control-plane selfheal-worker | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'The selfheal cluster does not exist. See the README to create it.' }
-Write-Host 'Waiting for the cluster...'
 $ErrorActionPreference = 'Continue'
+$nodes = 'selfheal-control-plane', 'selfheal-worker'
+$found = docker ps -a --format '{{.Names}}'
+if (@($nodes | Where-Object { $found -notcontains $_ }).Count) { throw 'The selfheal cluster does not exist. See the README to create it.' }
+Write-Host 'Waiting for the cluster...'
+# After a reboot Docker restarts the nodes itself, and starting one mid-restart fails
+# with "port is not available". So start only what is stopped, and try again.
+$deadline = (Get-Date).AddMinutes(3)
+while ($true) {
+    Start-Sleep 5
+    $running = docker ps --format '{{.Names}}'
+    $stopped = @($nodes | Where-Object { $running -notcontains $_ })
+    if (-not $stopped.Count) { break }
+    if ((Get-Date) -gt $deadline) { throw "Could not start: $($stopped -join ', '). Restart Docker Desktop and run this again." }
+    docker start $stopped | Out-Null
+}
 $deadline = (Get-Date).AddMinutes(5)
 do { Start-Sleep 5; kubectl --context kind-selfheal get --raw /readyz 2>$null | Out-Null } until ($LASTEXITCODE -eq 0 -or (Get-Date) -gt $deadline)
 kubectl --context kind-selfheal rollout status deployment/demo-app --timeout=180s
+kubectl --context kind-selfheal rollout status deployment/storefront --timeout=180s
 kubectl --context kind-selfheal rollout status deployment/loadgen --timeout=180s
 kubectl --context kind-selfheal -n monitoring wait --for=condition=Ready pods --all --timeout=300s
 
 $python = '.\.venv\Scripts\python.exe'
 Start-Part 'prometheus' 9090 'kubectl --context kind-selfheal -n monitoring port-forward svc/prometheus-kube-prometheus-prometheus 9090:9090'
+Start-Part 'storefront' 8081 'kubectl --context kind-selfheal port-forward svc/storefront 8081:8000'
 Start-Part 'api' 8080 "$python -m uvicorn selfheal.api:app --host 127.0.0.1 --port 8080"
 if (Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -Match 'selfheal\.loop') {
     Write-Host 'monitor already running'
@@ -47,4 +61,5 @@ if (Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object Com
 }
 
 Write-Host ''
-Write-Host 'Open http://127.0.0.1:8080 (give it a minute for metrics to appear).'
+Write-Host 'Console:    http://127.0.0.1:8080 (give it a minute for metrics to appear)'
+Write-Host 'Storefront: http://127.0.0.1:8081'

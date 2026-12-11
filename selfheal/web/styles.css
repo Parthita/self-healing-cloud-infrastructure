@@ -34,6 +34,7 @@ p { margin: 0; }
 
 nav { display: flex; gap: 4px; padding: 0 32px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .tab { border: 0; background: none; padding: 14px 16px; font: 600 1rem var(--display); color: var(--muted); border-bottom: 3px solid transparent; cursor: pointer; }
+a.tab { margin-left: auto; text-decoration: none; color: var(--accent); }
 .tab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
 .view { padding: 24px 32px 48px; max-width: 1360px; margin: 0 auto; }
 .problem { margin: 16px 32px 0; padding: 10px 14px; background: #fdeceb; color: var(--bad); border-radius: 6px; }
@@ -78,6 +79,12 @@ nav { display: flex; gap: 4px; padding: 0 32px; background: var(--surface); bord
 .verdict[data-tone="ok"] { border-color: var(--ok); }
 .verdict[data-tone="bad"] { border-color: var(--bad); }
 .verdict[data-tone="hold"] { border-color: var(--hold); }
+.suggestion { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.suggestion p { margin-top: 6px; }
+.diff { margin: 12px 0; padding: 10px 0; background: #f6f8fa; border: 1px solid var(--line); border-radius: 6px; font: .85rem/1.6 Consolas, ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff span { display: block; padding: 0 12px; white-space: pre-wrap; }
+.diff .add { background: #dff3e4; color: #0b5c32; }
+.diff .remove { background: #fbe3e1; color: #8f1d16; }
 .warning { margin-bottom: 14px; padding: 10px 14px; background: #fff4dc; color: #5c3d00; border-radius: 6px; }
 
 .controls h2 { margin-bottom: 12px; }
@@ -88,6 +95,11 @@ nav { display: flex; gap: 4px; padding: 0 32px; background: var(--surface); bord
 .button.main { background: var(--accent); border-color: var(--accent); color: #fff; text-align: center; }
 .button.quiet { margin-top: 14px; text-align: center; color: var(--muted); }
 .faults { display: grid; gap: 8px; }
+/* The recovery each fault should trigger; the monitor still decides for itself. */
+.fix { display: inline-block; margin-top: 6px; padding: 1px 9px; border-radius: 10px; font: 600 .78rem var(--text); }
+.fix.restart { background: #e5eefb; color: #1f4e8c; }
+.fix.scale { background: #e3f4ea; color: #0b6b3c; }
+.fix.rollback { background: #f3e9fb; color: #5b2a86; }
 .drop { display: block; margin-bottom: 10px; padding: 18px; border: 2px dashed var(--line); border-radius: 6px; text-align: center; color: var(--muted); cursor: pointer; }
 .drop.over, .drop:focus-within { border-color: var(--accent); }
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }

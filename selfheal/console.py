@@ -29,10 +29,14 @@ from .config import (
 WEB = Path(__file__).parent / "web"
 ANCHORS = {"release_deployed", "fault_injected", "demo_reset"}
 TRAFFIC = {
-    "ok": 'sum(rate(demo_requests_total{route="/work",status=~"2.."}[30s]))',
-    "failed": 'sum(rate(demo_requests_total{route="/work",status=~"5.."}[30s]))',
+    # Counted by the shop front, so requests also fail when no backend pod exists.
+    "ok": 'sum(rate(store_requests_total{status="ok"}[30s]))',
+    "failed": 'sum(rate(store_requests_total{status="failed"}[30s]))',
 }
 REPLICAS = 'sum(kube_deployment_status_replicas_available{namespace="default",deployment="demo-app"})'
+
+# The browser must ask again each time, or it keeps showing a superseded console.
+FRESH = {"Cache-Control": "no-cache"}
 
 router = APIRouter()
 
@@ -109,14 +113,14 @@ def _service_state(history: list, replicas: float | None) -> str:
 
 @router.get("/")
 def dashboard():
-    return FileResponse(WEB / "index.html")
+    return FileResponse(WEB / "index.html", headers=FRESH)
 
 
 @router.get("/ui/{name}")
 def asset(name: str):
     if name not in {"app.js", "styles.css"}:
         raise HTTPException(status_code=404)
-    return FileResponse(WEB / name)
+    return FileResponse(WEB / name, headers=FRESH)
 
 
 @router.get("/api/overview")

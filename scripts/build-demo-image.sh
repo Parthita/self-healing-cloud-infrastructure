@@ -24,6 +24,8 @@ case "$provider" in
   docker)
     docker build -t selfheal-demo:0.1 ./demo-app
     kind load docker-image selfheal-demo:0.1 --name selfheal
+    docker build -t selfheal-store:0.1 -f ./demo-app/Dockerfile.storefront ./demo-app
+    kind load docker-image selfheal-store:0.1 --name selfheal
     ;;
   podman)
     podman build -t selfheal-demo:0.1 ./demo-app

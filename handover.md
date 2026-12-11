@@ -69,6 +69,14 @@ An approval-gated restart was also run end to end: policy held it, a token-authe
 - A full reactive-baseline trial on the cluster.
 - Matched reactive/self-healing runs with the same fault and workload.
 
+## Storefront (added 2026-12-11)
+
+**Campus Store** (`demo-app/storefront.py`, `deploy/storefront.yaml`) is the user-facing page at `http://127.0.0.1:8081`. The console's request chart now counts failures there, so an outage shows as failed requests. The load generator sends its traffic through it.
+
+The backend now fails requests once 168 MB has leaked. Rebuild with `scripts/build-demo-image.sh`, then apply `deploy/storefront.yaml` and `deploy/loadgen.yaml`. Timings in the table above were measured before this change.
+
+In tests on this machine the store was unavailable for about 10 to 15 seconds for bad release, outage, connection exhaustion and memory leak.
+
 ## Start the demo (Windows)
 
 Needs Docker Desktop, `kubectl`, and the existing `selfheal` kind cluster. `kind` and `helm` are in the ignored `.tools\bin`.

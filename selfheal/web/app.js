@@ -84,6 +84,22 @@ function verdict(title, text, tone) {
   return el("div", { class: "verdict", "data-tone": tone || "" }, el("h3", {}, title), el("p", {}, text));
 }
 
+function suggestionBlock(fix) {
+  const block = el("section", { class: "suggestion" }, el("h2", {}, "Suggested code fix (unverified)"));
+  if (fix.status !== "suggested") {
+    block.append(el("p", { class: "meta" }, fix.check));
+    return block;
+  }
+  block.append(el("p", {}, el("strong", {}, fix.problem)), el("p", { class: "rationale" }, fix.explanation));
+  if (fix.diff) {
+    const lines = fix.diff.split("\n").filter((line) => !line.startsWith("+++") && !line.startsWith("---"));
+    block.append(el("pre", { class: "diff" }, ...lines.map((line) =>
+      el("span", { class: line[0] === "+" ? "add" : line[0] === "-" ? "remove" : "same" }, line + "\n"))));
+  }
+  block.append(el("p", { class: "meta" }, `${fix.check} Suggested by ${fix.model}. Nothing has been changed.`));
+  return block;
+}
+
 function showIncident(data) {
   const box = $("incident");
   const story = data.story;
@@ -138,6 +154,9 @@ function showIncident(data) {
   if (check) verdicts.push(verdict("Result", check.verified ? "Recovery verified by post-action telemetry" : "Recovery could not be verified", check.verified ? "ok" : "bad"));
   else if (action) verdicts.push(verdict("Result", "Verification in progress", ""));
   parts.push(el("div", { class: "verdicts" }, ...verdicts));
+  const fix = stages.code_suggestion?.details;
+  if (fix) parts.push(suggestionBlock(fix));
+  else if (action?.rolled_back_from) parts.push(el("p", { class: "meta" }, "Reviewing the withdrawn code for a suggested fix."));
   box.replaceChildren(...parts);
 }
 
@@ -330,7 +349,7 @@ const STEP_NAMES = {
   release_deployed: "Release deployed", fault_injected: "Fault injected", incident_detected: "Anomaly detected",
   diagnosis: "Diagnosis", decision_review: "Secondary validation", policy_decision: "Policy decision",
   execution: "Action", verification: "Verification", human_approval: "Approval",
-  policy_changed: "Policy updated", demo_reset: "Environment reset", observer_error: "Monitoring error",
+  policy_changed: "Policy updated", notification_failed: "Notification failed", code_suggestion: "Code suggestion", demo_reset: "Environment reset", observer_error: "Monitoring error",
 };
 
 function describe(type, d) {
@@ -346,6 +365,8 @@ function describe(type, d) {
     case "human_approval": return d.decision.reason;
     case "policy_changed": return `Updated by ${d.changed_by}`;
     case "observer_error": return d.error;
+    case "notification_failed": return d.error;
+    case "code_suggestion": return d.problem || d.check;
     default: return "";
   }
 }
@@ -358,7 +379,7 @@ async function loadAudit() {
 }
 
 /* ---------- views and polling ---------- */
-document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => {
+document.querySelectorAll("button.tab").forEach((tab) => tab.addEventListener("click", () => {
   document.querySelectorAll(".tab").forEach((t) => t.removeAttribute("aria-current"));
   tab.setAttribute("aria-current", "page");
   document.querySelectorAll(".view").forEach((view) => (view.hidden = view.id !== `view-${tab.dataset.view}`));

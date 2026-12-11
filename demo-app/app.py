@@ -20,6 +20,7 @@ _lock = Lock()
 _retained: list[bytearray] = []
 _leaked: list[bytearray] = []
 MAX_LEAK_MB = 208
+FAIL_AT_LEAK_MB = 168  # Beyond this there is too little memory to serve requests.
 log = logging.getLogger("uvicorn.error")
 _pool = {"exhausted": False}
 
@@ -54,6 +55,9 @@ async def health():
 
 @app.get("/work")
 def work(iterations: int = Query(default=100_000, ge=1, le=5_000_000)):
+    if sum(len(item) for item in _leaked) >= FAIL_AT_LEAK_MB * 1024 * 1024:
+        log.error("memory exhausted: cannot allocate a request buffer")
+        raise HTTPException(status_code=500, detail="out of memory")
     if _pool["exhausted"]:
         log.error("database connection pool exhausted: 20/20 connections in use, none released")
         raise HTTPException(status_code=500, detail="no database connection available")

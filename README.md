@@ -16,6 +16,7 @@ Group B07, Department of Computer Science and Engineering, B. P. Poddar Institut
 - **Policy gate** with hard safety limits, plus stricter organisation settings from the web console or API.
 - **Recovery actions:** restart, scale out, and rollback to the last healthy release.
 - **Short-range forecast** of memory growth, so action can precede failure.
+- **Suggested code fix** after a rollback, for developer review; code is never changed automatically.
 - **Web console** for incidents, fault injection, deployment, policy and audit trail.
 - **Reactive baseline mode** and a trial report for comparing detection and recovery.
 
@@ -72,7 +73,7 @@ cp .env.example .env
 ./scripts/create-cluster.sh
 ./scripts/install-observability.sh
 ./scripts/build-demo-image.sh
-kubectl apply -f deploy/demo-app.yaml -f deploy/servicemonitor.yaml -f deploy/loadgen.yaml
+kubectl apply -f deploy/demo-app.yaml -f deploy/servicemonitor.yaml -f deploy/storefront.yaml -f deploy/loadgen.yaml
 ```
 
 ## Run
@@ -97,7 +98,9 @@ uv run uvicorn selfheal.api:app --host 127.0.0.1 --port 8080
 uv run python -m selfheal.loop --interval 5
 ```
 
-Open <http://127.0.0.1:8080>. The presentation script is in [docs/demo-runbook.md](docs/demo-runbook.md).
+On Linux or macOS, also run `kubectl port-forward svc/storefront 8081:8000`.
+
+Open the console at <http://127.0.0.1:8080> and the demo storefront at <http://127.0.0.1:8081>. The presentation script is in [docs/demo-runbook.md](docs/demo-runbook.md).
 
 ## Configuration
 
@@ -111,6 +114,7 @@ Settings live in `.env`, which Git ignores. Never commit keys. Restart the API a
 | `DECIDER_ENABLED` | `false` | Secondary validation, using the same key |
 | `POLICY_ADMIN_TOKEN` | empty | Required to change the policy or approve an action |
 | `MONITOR_MODE` | `selfheal` | `reactive` raises alerts only |
+| `GCHAT_WEBHOOK_URL` | empty | Post alerts and recovery reports to a Google Chat space |
 
 Without a key, diagnosis uses built-in rules and the console says so. Free models have request limits.
 

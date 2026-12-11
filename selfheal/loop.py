@@ -12,6 +12,7 @@ from pathlib import Path
 import joblib
 import pandas as pd
 
+from . import notify, suggest
 from .audit import record
 from .collector import QUERIES, query_prometheus
 from .config import (
@@ -158,6 +159,7 @@ def _run_once(mode: str) -> dict:
                 "anomaly_reasons": reasons, **arm}
     if reactive:
         record("incident_detected", incident, AUDIT_PATH)
+        notify.detected(incident)
         return {"healthy": False, **incident}
     incident["logs"] = logs
     if trend:
@@ -189,6 +191,7 @@ def _run_once(mode: str) -> dict:
             decision = PolicyDecision(False, True, "Secondary validation did not support this action; approval required")
     record("policy_decision", {"incident_id": incident_id, **decision.__dict__}, AUDIT_PATH)
     result = {"healthy": False, **incident, "proposal": proposal.model_dump(), "decision": decision.__dict__}
+    notify.detected(incident, proposal, decision)
     if decision.requires_approval:
         _save_pending(incident_id, proposal.model_dump(), metrics)
         result["approval_required"] = True
@@ -200,8 +203,11 @@ def _run_once(mode: str) -> dict:
     if not execution.get("dry_run"):
         POLICY.mark_executed(proposal.target)
     result["execution"] = execution
+    if execution.get("rolled_back_from"):
+        suggest.request(incident_id, execution["rolled_back_from"], proposal.cause, incident["logs"])
     result["verification"] = {"verified": False, "status": "not_run_dry_run"} if DRY_RUN else verify_recovery(metrics, settle_seconds=SETTLE_SECONDS)
     record("verification", {"incident_id": incident_id, **result["verification"]}, AUDIT_PATH)
+    notify.report(incident_id, proposal, execution, result["verification"], incident["observed_at"])
     return result
 
 
@@ -232,8 +238,11 @@ def _approve(incident_id: str) -> dict:
     record("execution", {"incident_id": incident_id, **execution}, AUDIT_PATH)
     if not execution.get("dry_run"):
         POLICY.mark_executed(proposal.target)
+    if execution.get("rolled_back_from"):
+        suggest.request(incident_id, execution["rolled_back_from"], proposal.cause, proposal.evidence)
     verification = {"verified": False, "status": "not_run_dry_run"} if DRY_RUN else verify_recovery(entry["signals"], settle_seconds=SETTLE_SECONDS)
     record("verification", {"incident_id": incident_id, **verification}, AUDIT_PATH)
+    notify.report(incident_id, proposal, execution, verification, entry.get("created_at"))
     pending.pop(incident_id)
     Path(PENDING_PATH).write_text(json.dumps(pending, indent=2) + "\n", encoding="utf-8")
     return {"incident_id": incident_id, "decision": decision.__dict__, "execution": execution, "verification": verification}

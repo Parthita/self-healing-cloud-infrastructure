@@ -61,9 +61,11 @@ def execute(action: str, target: str = TARGET_DEPLOYMENT, replicas: int = 2):
         image = read_state().get("known_good_image")
         if not image:
             raise ValueError("No known good image to roll back to")
+        withdrawn = read_state().get("current_image")
         set_image(image)
         mark_rolled_back(image)
-        return {"dry_run": False, "action": action, "target": target, "namespace": NAMESPACE, "image": image}
+        return {"dry_run": False, "action": action, "target": target, "namespace": NAMESPACE, "image": image,
+                "rolled_back_from": withdrawn}
     api = apps_api()
     if action == "restart":
         from datetime import datetime

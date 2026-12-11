@@ -35,6 +35,37 @@ Analysis uses `meta/muse-ember-1.1:free`; `perplexity/pplx-decider-v1.3:free` gi
 
 Optional second act: upload `demo/releases/v1_working.py` to show a good release stays green.
 
+## The storefront
+
+Open <http://127.0.0.1:8081> beside the console. **Campus Store** is the application users see; it needs the backend for its catalogue. Put the two windows side by side.
+
+| Fault | What the storefront shows |
+|---|---|
+| Bad release, service outage, connection pool exhaustion, memory leak | **Service temporarily unavailable**, for about 10 to 15 seconds, then online again |
+| Gradual memory leak | Stays online: the restart happens before users are affected |
+| Traffic surge | Stays online: requests slow down but do not fail |
+
+To keep the outage on screen while you explain it, open **Recovery policy** first and set that action to **Requires approval**. The store stays unavailable until you approve. Set it back afterwards.
+
+## Google Chat alerts
+
+The system posts to one Google Chat space: a **Fault detected**, **Early warning** or **Approval required** message, then a **Service recovered** report in the same thread.
+
+Set it up once:
+
+1. In Google Chat, open the space, click its name, then **Apps and integrations**, then **Webhooks**, then **Add webhook**. (A work or school account is needed, and an administrator may have to allow webhooks.)
+2. Copy the webhook URL into `.env` after `GCHAT_WEBHOOK_URL=`. Treat it like a password.
+3. Test it: `.\.venv\Scripts\python.exe -m selfheal.notify` should print `sent`.
+4. Restart the monitor and API windows.
+
+The messages include the diagnosis and short log lines from the demo application, so use a space meant for this.
+
+## Suggested code fix
+
+After a bad release is rolled back, the AI reviews the withdrawn file and shows the likely bug with a proposed change under the incident, and posts it in the Chat thread. For `v2_broken.py` it points at the missing `INR` entry in `PRICING`.
+
+Say it plainly: **it only suggests.** Nothing is edited or deployed. The edit is checked to match the file and to parse, but it is not tested, and values such as the price are placeholders a developer must confirm. The uploaded file is sent to the model provider.
+
 ## Failures
 
 Press **Reset environment** and wait about 90 seconds before each one. Times are from one test run each.

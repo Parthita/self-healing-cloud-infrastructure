@@ -45,13 +45,13 @@ def diagnose_with_rules(incident: dict) -> RecoveryProposal:
             confidence=0.9, action="scale", target="demo-app", replicas=2,
             rationale="Restore application pods, then verify that traffic is served.", diagnosis_source="rules",
         )
-    stuck = [line for line in incident.get("logs") or [] if "pool exhausted" in line]
+    stuck = [line for line in incident.get("logs") or [] if "pool exhausted" in line or "memory exhausted" in line]
     if stuck and metrics.get("http_5xx_per_second", 0) > 0.1:
         return RecoveryProposal(
-            cause="Database connections are stuck inside the running process",
+            cause="The running process has exhausted a resource that it does not release",
             evidence=[f"http_5xx_per_second={metrics['http_5xx_per_second']}", stuck[-1]],
             confidence=0.8, action="restart", target="demo-app",
-            rationale="A restart releases the held connections. Verify that errors cease.", diagnosis_source="rules",
+            rationale="A restart releases the held resource. Verify that errors cease.", diagnosis_source="rules",
         )
     if (metrics.get("cpu_cores", 0) >= incident.get("cpu_limit_cores", 0.5) * 0.9
             and metrics.get("http_requests_per_second", 0) >= 4):

@@ -6,3 +6,4 @@ os.environ["LLM_ENABLED"] = "false"
 os.environ["DECIDER_ENABLED"] = "false"
 os.environ["ORG_POLICY_PATH"] = "data/test-org-policy-never-written.json"
 os.environ["POLICY_ADMIN_TOKEN"] = "test-admin-token"
+os.environ["GCHAT_WEBHOOK_URL"] = ""  # Tests must never post to a real space.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+import time
 
 from .audit import record
 from .config import AUDIT_PATH, KUBE_CONTEXT, NAMESPACE
@@ -61,10 +62,20 @@ def _in_loadgen(code: str) -> list[str]:
     return ["kubectl", "--context", KUBE_CONTEXT, "-n", NAMESPACE, "exec", "deploy/loadgen", "--", "python", "-c", code]
 
 
+def _use_one_pod() -> None:
+    from .executor import apps_api, current_replicas
+
+    if current_replicas() > 1:
+        apps_api().patch_namespaced_deployment_scale("demo-app", NAMESPACE, {"spec": {"replicas": 1}})
+        time.sleep(15)
+
+
 def inject(name: str) -> None:
     if name not in SCENARIOS or NAMESPACE != "default":
         raise ValueError(f"Unknown scenario or namespace: {name}")
     QUIET_PATH.unlink(missing_ok=True)
+    if name in {"memory-leak", "slow-leak", "stuck-pool"}:
+        _use_one_pod()
     record("fault_injected", {"scenario": name, "title": SCENARIOS[name]}, AUDIT_PATH)
     if name == "pods-down":
         from .executor import apps_api

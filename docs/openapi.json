@@ -1,0 +1,539 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Self-Heal Control API",
+    "description": "Policy-governed Kubernetes self-healing control plane. Swagger UI is available at `/docs` and ReDoc at `/redoc`.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/overview": {
+      "get": {
+        "tags": [
+          "Console"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_api_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history": {
+      "get": {
+        "tags": [
+          "Console"
+        ],
+        "summary": "Audit History",
+        "operationId": "audit_history_api_history_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/release": {
+      "post": {
+        "tags": [
+          "Demo Controls"
+        ],
+        "summary": "Deploy",
+        "operationId": "deploy_api_release_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Release"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/api/scenarios/{name}": {
+      "post": {
+        "tags": [
+          "Demo Controls"
+        ],
+        "summary": "Break Service",
+        "operationId": "break_service_api_scenarios__name__post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reset": {
+      "post": {
+        "tags": [
+          "Demo Controls"
+        ],
+        "summary": "Reset Demo",
+        "operationId": "reset_demo_api_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/api/policy": {
+      "get": {
+        "tags": [
+          "Policy"
+        ],
+        "summary": "Read Policy",
+        "operationId": "read_policy_api_policy_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Policy"
+        ],
+        "summary": "Write Policy",
+        "operationId": "write_policy_api_policy_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/demo/diagnose": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Demo Diagnose",
+        "description": "Run an evidence packet through RCA and policy without requiring a cluster.",
+        "operationId": "demo_diagnose_demo_diagnose_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/approve/{incident_id}": {
+      "post": {
+        "tags": [
+          "Policy"
+        ],
+        "summary": "Approve Incident",
+        "operationId": "approve_incident_approve__incident_id__post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActionModes": {
+        "properties": {
+          "restart": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "approval",
+              "blocked"
+            ],
+            "title": "Restart",
+            "default": "automatic"
+          },
+          "scale": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "approval",
+              "blocked"
+            ],
+            "title": "Scale",
+            "default": "automatic"
+          },
+          "rollback": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "approval",
+              "blocked"
+            ],
+            "title": "Rollback",
+            "default": "automatic"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ActionModes"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "OrgPolicy": {
+        "properties": {
+          "actions": {
+            "$ref": "#/components/schemas/ActionModes"
+          },
+          "min_confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.75,
+            "title": "Min Confidence",
+            "default": 0.75
+          },
+          "max_replicas": {
+            "type": "integer",
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Max Replicas",
+            "default": 4
+          },
+          "cooldown_seconds": {
+            "type": "integer",
+            "maximum": 3600.0,
+            "minimum": 120.0,
+            "title": "Cooldown Seconds",
+            "default": 120
+          },
+          "second_opinion_min": {
+            "type": "number",
+            "maximum": 0.95,
+            "minimum": 0.5,
+            "title": "Second Opinion Min",
+            "default": 0.5
+          },
+          "when_second_opinion_missing": {
+            "type": "string",
+            "enum": [
+              "proceed",
+              "approval"
+            ],
+            "title": "When Second Opinion Missing",
+            "default": "proceed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OrgPolicy",
+        "description": "Bounds here are the hard limits, so a stored file cannot weaken them."
+      },
+      "PolicyChange": {
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/OrgPolicy"
+          },
+          "changed_by": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Changed By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "policy",
+          "changed_by"
+        ],
+        "title": "PolicyChange"
+      },
+      "Release": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Filename"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "code"
+        ],
+        "title": "Release"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Admin-Token"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "System",
+      "description": "API readiness and cluster-free diagnostic demo."
+    },
+    {
+      "name": "Console",
+      "description": "Live cluster overview and audit history."
+    },
+    {
+      "name": "Demo Controls",
+      "description": "Release deployment, fault injection, and environment reset."
+    },
+    {
+      "name": "Policy",
+      "description": "Organisation recovery policy and operator approvals."
+    }
+  ]
+}

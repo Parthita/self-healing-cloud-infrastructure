@@ -17,3 +17,21 @@ def test_cluster_free_demo_runs_rca_and_policy_and_audits(tmp_path, monkeypatch)
     assert result["execution"] == "not requested by demo endpoint"
     assert (tmp_path / "audit.jsonl").is_file()
 
+
+
+def test_swagger_docs_and_openapi_schema_are_served():
+    from fastapi.testclient import TestClient
+
+    client = TestClient(api.app)
+    docs = client.get("/docs")
+    assert docs.status_code == 200
+    assert "Swagger UI" in docs.text
+
+    spec = client.get("/openapi.json")
+    assert spec.status_code == 200
+    body = spec.json()
+    assert body["info"]["title"] == "Self-Heal Control API"
+    assert "/health" in body["paths"]
+    assert "/api/policy" in body["paths"]
+    schemes = body["components"]["securitySchemes"]
+    assert "APIKeyHeader" in schemes or any("X-Admin-Token" in str(v) for v in schemes.values())

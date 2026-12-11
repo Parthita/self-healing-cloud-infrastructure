@@ -10,18 +10,36 @@ from .console import admin, from_dashboard, router
 from .loop import POLICY, approve
 from .rca import diagnose
 
-app = FastAPI(title="Self-Heal Control API", version="1.0.0")
+TAGS = [
+    {"name": "System", "description": "API readiness and cluster-free diagnostic demo."},
+    {"name": "Console", "description": "Live cluster overview and audit history."},
+    {"name": "Demo Controls", "description": "Release deployment, fault injection, and environment reset."},
+    {"name": "Policy", "description": "Organisation recovery policy and operator approvals."},
+]
+
+app = FastAPI(
+    title="Self-Heal Control API",
+    version="1.0.0",
+    description=(
+        "Policy-governed Kubernetes self-healing control plane. "
+        "Swagger UI is available at `/docs` and ReDoc at `/redoc`."
+    ),
+    openapi_tags=TAGS,
+    docs_url="/docs",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json",
+)
 # Refuse other host names, so a web page cannot reach this local API by DNS rebinding.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 app.include_router(router)
 
 
-@app.get("/health")
+@app.get("/health", tags=["System"])
 def health():
     return {"status": "ok", "dry_run": DRY_RUN, "llm_enabled": LLM_ENABLED, "llm_configured": bool(LLM_API_KEY), "llm_model": LLM_MODEL}
 
 
-@app.post("/demo/diagnose", dependencies=[Depends(from_dashboard)])
+@app.post("/demo/diagnose", dependencies=[Depends(from_dashboard)], tags=["System"])
 def demo_diagnose():
     """Run an evidence packet through RCA and policy without requiring a cluster."""
     incident = {
@@ -41,7 +59,7 @@ def demo_diagnose():
     return {"incident": incident, "proposal": proposal.model_dump(), "policy": decision.__dict__, "execution": "not requested by demo endpoint"}
 
 
-@app.post("/approve/{incident_id}", dependencies=[Depends(admin)])
+@app.post("/approve/{incident_id}", dependencies=[Depends(admin)], tags=["Policy"])
 def approve_incident(incident_id: str):
     try:
         return approve(incident_id)

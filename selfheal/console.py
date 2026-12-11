@@ -8,8 +8,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Security
 from fastapi.responses import FileResponse
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from . import org_policy, release, scenarios
@@ -40,15 +41,17 @@ REPLICAS = 'sum(kube_deployment_status_replicas_available{namespace="default",de
 FRESH = {"Cache-Control": "no-cache"}
 
 router = APIRouter()
+DASHBOARD_HEADER = APIKeyHeader(name="X-Selfheal", auto_error=False)
+ADMIN_HEADER = APIKeyHeader(name="X-Admin-Token", auto_error=False)
 
 
-def from_dashboard(x_selfheal: str | None = Header(default=None)) -> None:
+def from_dashboard(x_selfheal: str | None = Security(DASHBOARD_HEADER)) -> None:
     """A custom header cannot be sent cross-site without permission this server never gives."""
     if x_selfheal is None:
         raise HTTPException(status_code=403, detail="Missing X-Selfheal header")
 
 
-def admin(x_admin_token: str | None = Header(default=None)) -> None:
+def admin(x_admin_token: str | None = Security(ADMIN_HEADER)) -> None:
     if not POLICY_ADMIN_TOKEN:
         raise HTTPException(status_code=403, detail="No administrator token is configured on the server")
     if not x_admin_token or not hmac.compare_digest(x_admin_token.encode(), POLICY_ADMIN_TOKEN.encode()):
@@ -137,19 +140,19 @@ def _service_state(history: list, replicas: float | None) -> str:
     return "failing" if failed > 0.1 or ok < 0.1 else "up"
 
 
-@router.get("/")
+@router.get("/", include_in_schema=False)
 def dashboard():
     return FileResponse(WEB / "index.html", headers=FRESH)
 
 
-@router.get("/ui/{name}")
+@router.get("/ui/{name}", include_in_schema=False)
 def asset(name: str):
     if name not in {"app.js", "styles.css"}:
         raise HTTPException(status_code=404)
     return FileResponse(WEB / name, headers=FRESH)
 
 
-@router.get("/api/overview")
+@router.get("/api/overview", tags=["Console"])
 def overview():
     from .loop import get_pending
 
@@ -185,7 +188,7 @@ def overview():
     }
 
 
-@router.get("/api/history")
+@router.get("/api/history", tags=["Console"])
 def audit_history(limit: int = 100):
     rows = [e for e in read_events() if e["event_type"] != "telemetry_observed"]
     for row in rows:
@@ -198,7 +201,7 @@ class Release(BaseModel):
     code: str = Field(max_length=release.MAX_CODE_BYTES)
 
 
-@router.post("/api/release", dependencies=[Depends(from_dashboard), Depends(admin)])
+@router.post("/api/release", dependencies=[Depends(from_dashboard), Depends(admin)], tags=["Demo Controls"])
 def deploy(body: Release):
     try:
         return release.deploy_code(body.code, body.filename)
@@ -208,7 +211,7 @@ def deploy(body: Release):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
-@router.post("/api/scenarios/{name}", dependencies=[Depends(from_dashboard), Depends(admin)])
+@router.post("/api/scenarios/{name}", dependencies=[Depends(from_dashboard), Depends(admin)], tags=["Demo Controls"])
 def break_service(name: str):
     if name not in scenarios.SCENARIOS:
         raise HTTPException(status_code=404, detail="Unknown fault scenario")
@@ -219,7 +222,7 @@ def break_service(name: str):
     return {"injected": name}
 
 
-@router.post("/api/reset", dependencies=[Depends(from_dashboard), Depends(admin)])
+@router.post("/api/reset", dependencies=[Depends(from_dashboard), Depends(admin)], tags=["Demo Controls"])
 def reset_demo():
     try:
         release.reset()
@@ -228,7 +231,7 @@ def reset_demo():
     return {"reset": True}
 
 
-@router.get("/api/policy")
+@router.get("/api/policy", tags=["Policy"])
 def read_policy():
     try:
         policy, error = org_policy.load(), None
@@ -242,7 +245,7 @@ class PolicyChange(BaseModel):
     changed_by: str = Field(min_length=1, max_length=80)
 
 
-@router.put("/api/policy", dependencies=[Depends(admin)])
+@router.put("/api/policy", dependencies=[Depends(admin)], tags=["Policy"])
 def write_policy(change: PolicyChange):
     try:
         before = org_policy.load().model_dump()

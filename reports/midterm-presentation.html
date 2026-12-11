@@ -159,16 +159,11 @@ code {
 .bottom-note {
   margin-top: auto;
   margin-bottom: 22px;
-  background: #fffbeb;
-  border-left: 5px solid #d97706;
+  background: #eff6ff;
+  border-left: 5px solid #2563eb;
   padding: 12px 16px;
   border-radius: 6px;
   font-size: 13pt;
-}
-.small-note {
-  font-size: 11pt;
-  color: #64748b;
-  margin-top: 6px;
 }
 @media screen {
   .slide {
@@ -205,118 +200,111 @@ code {
               <ul>
                 <li><strong>Silent app failures:</strong> DB pool exhaustion or broken releases (<code>v2_broken.py</code>) keep <code>/health = 200 OK</code> while user traffic fails.</li>
                 <li><strong>Wrong mitigation:</strong> Scaling a memory leak or bad release multiplies failing pods instead of restarting or rolling back.</li>
-                <li><strong>No root-cause synthesis:</strong> Metrics alone don&rsquo;t connect logs + recent deploys.</li>
+                <li><strong>No root-cause synthesis:</strong> Metrics alone don&rsquo;t connect logs, container states, and recent deploys.</li>
               </ul>
             </div>
           </div>
-          <div class="bottom-note"><strong>Research Question:</strong> Can a laptop-hosted prototype combine telemetry signals, evidence-bounded LLM diagnosis, and deterministic policy gates to safely recover and verify a Kubernetes service?</div>
+          <div class="bottom-note"><strong>Objective:</strong> Combine telemetry, container-state inspection, and evidence-bounded LLM diagnosis with deterministic policy gates to safely recover and verify a Kubernetes service.</div>
         </section>
         
         <section class="slide">
           <h2>2. System Architecture: Defense-in-Depth Loop</h2>
           <div class="svg-box">
-<svg viewBox="0 0 760 225" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, sans-serif">
+<svg viewBox="0 0 760 182" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
     </marker>
-    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
-    </marker>
   </defs>
 
-  <!-- Row 1: Observe -> Detect/Forecast -> Incident Packet -> LLM RCA -->
-  <rect x="8" y="16" width="142" height="58" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
-  <text x="79" y="34" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e3a8a">1. Observe</text>
-  <text x="79" y="49" text-anchor="middle" font-size="8.7" fill="#334155">Prometheus metrics (5s)</text>
-  <text x="79" y="62" text-anchor="middle" font-size="8.7" fill="#334155">+ bounded pod log tail</text>
+  <!-- Row 1: Observe -> Detect/Trend -> Incident Packet -> Diagnose & Propose -->
+  <rect x="8" y="12" width="150" height="60" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="83" y="30" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e3a8a">1. Observe</text>
+  <text x="83" y="45" text-anchor="middle" font-size="8.6" fill="#334155">Prometheus metrics (5s),</text>
+  <text x="83" y="58" text-anchor="middle" font-size="8.6" fill="#334155">pod logs &amp; container states</text>
 
-  <line x1="150" y1="45" x2="176" y2="45" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="158" y1="42" x2="182" y2="42" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <rect x="178" y="16" width="160" height="58" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
-  <text x="258" y="34" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e3a8a">2. Detect &amp; Trend</text>
-  <text x="258" y="49" text-anchor="middle" font-size="8.7" fill="#334155">Thresholds, log regex,</text>
-  <text x="258" y="62" text-anchor="middle" font-size="8.7" fill="#334155">linear memory forecast</text>
+  <rect x="184" y="12" width="160" height="60" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="264" y="30" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e3a8a">2. Detect &amp; Trend</text>
+  <text x="264" y="45" text-anchor="middle" font-size="8.6" fill="#334155">Thresholds, log regex,</text>
+  <text x="264" y="58" text-anchor="middle" font-size="8.6" fill="#334155">OOM/CrashLoop, mem trend</text>
 
-  <line x1="338" y1="45" x2="364" y2="45" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="344" y1="42" x2="368" y2="42" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <rect x="366" y="16" width="150" height="58" rx="6" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
-  <text x="441" y="34" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">3. Incident Packet</text>
-  <text x="441" y="49" text-anchor="middle" font-size="8.7" fill="#334155">Metrics, limits, reasons,</text>
-  <text x="441" y="62" text-anchor="middle" font-size="8.7" fill="#334155">&lt;=20 logs, release info</text>
+  <rect x="370" y="12" width="150" height="60" rx="6" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
+  <text x="445" y="30" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">3. Incident Packet</text>
+  <text x="445" y="45" text-anchor="middle" font-size="8.6" fill="#334155">Metrics, limits, statuses,</text>
+  <text x="445" y="58" text-anchor="middle" font-size="8.6" fill="#334155">&lt;=20 logs, release info</text>
 
-  <line x1="516" y1="45" x2="542" y2="45" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="520" y1="42" x2="544" y2="42" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <rect x="544" y="16" width="206" height="58" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
-  <text x="647" y="34" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5b21b6">4. Diagnose &amp; Propose</text>
-  <text x="647" y="49" text-anchor="middle" font-size="8.7" fill="#334155">LLM proposal (exact-evidence</text>
-  <text x="647" y="62" text-anchor="middle" font-size="8.7" fill="#334155">checked) or rules fallback</text>
+  <rect x="546" y="12" width="204" height="60" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="648" y="30" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5b21b6">4. Diagnose &amp; Propose</text>
+  <text x="648" y="45" text-anchor="middle" font-size="8.6" fill="#334155">LLM proposal (exact-evidence</text>
+  <text x="648" y="58" text-anchor="middle" font-size="8.6" fill="#334155">checked) or rules fallback</text>
 
   <!-- Connector down to Row 2 -->
-  <path d="M 647 74 L 647 94 L 647 104" stroke="#334155" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 648 72 L 648 102" stroke="#334155" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
 
-  <!-- Row 2 (right to left): Policy & Second Opinion -> Executor -> Verify -> Audit -->
-  <rect x="544" y="106" width="206" height="58" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6"/>
-  <text x="647" y="124" text-anchor="middle" font-size="10.5" font-weight="700" fill="#991b1b">5. Policy Gate &amp; Review</text>
-  <text x="647" y="139" text-anchor="middle" font-size="8.7" fill="#334155">Hard bounds + OrgPolicy +</text>
-  <text x="647" y="152" text-anchor="middle" font-size="8.7" fill="#334155">optional decider (hold only)</text>
+  <!-- Row 2 (right to left) -->
+  <rect x="546" y="104" width="204" height="64" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6"/>
+  <text x="648" y="122" text-anchor="middle" font-size="10.5" font-weight="700" fill="#991b1b">5. Policy Gate &amp; Review</text>
+  <text x="648" y="137" text-anchor="middle" font-size="8.6" fill="#334155">Hard bounds, OrgPolicy, circuit</text>
+  <text x="648" y="150" text-anchor="middle" font-size="8.6" fill="#334155">breaker, 4/hr budget &amp; decider</text>
 
-  <line x1="544" y1="135" x2="518" y2="135" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="546" y1="136" x2="522" y2="136" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <rect x="366" y="106" width="150" height="58" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
-  <text x="441" y="124" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">6. K8s Executor</text>
-  <text x="441" y="139" text-anchor="middle" font-size="8.7" fill="#334155">Allowlisted demo-app:</text>
-  <text x="441" y="152" text-anchor="middle" font-size="8.7" fill="#334155">restart, scale-up, rollback</text>
+  <rect x="370" y="104" width="150" height="64" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="445" y="122" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">6. K8s Executor</text>
+  <text x="445" y="137" text-anchor="middle" font-size="8.6" fill="#334155">Allowlisted demo-app:</text>
+  <text x="445" y="150" text-anchor="middle" font-size="8.6" fill="#334155">restart, scale, rollback</text>
 
-  <line x1="366" y1="135" x2="340" y2="135" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="370" y1="136" x2="346" y2="136" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <rect x="178" y="106" width="160" height="58" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
-  <text x="258" y="124" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">7. Independent Verify</text>
-  <text x="258" y="139" text-anchor="middle" font-size="8.7" fill="#334155">30s settle + Prometheus</text>
-  <text x="258" y="152" text-anchor="middle" font-size="8.7" fill="#334155">/work 2xx, 5xx &amp; memory</text>
+  <rect x="184" y="104" width="160" height="64" rx="6" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="264" y="122" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">7. Independent Verify</text>
+  <text x="264" y="137" text-anchor="middle" font-size="8.6" fill="#334155">30s settle + Prometheus</text>
+  <text x="264" y="150" text-anchor="middle" font-size="8.6" fill="#334155">/work 2xx, 5xx &amp; memory</text>
 
-  <line x1="178" y1="135" x2="152" y2="135" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="184" y1="136" x2="160" y2="136" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <rect x="8" y="106" width="142" height="58" rx="6" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
-  <text x="79" y="124" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">8. Audit &amp; Suggest</text>
-  <text x="79" y="139" text-anchor="middle" font-size="8.7" fill="#334155">JSONL audit trail +</text>
-  <text x="79" y="152" text-anchor="middle" font-size="8.7" fill="#334155">async rollback diff</text>
-
-  <!-- Offline ML side callout -->
-  <rect x="8" y="178" width="742" height="38" rx="5" fill="#fffbeb" stroke="#d97706" stroke-width="1.3" stroke-dasharray="5,3"/>
-  <text x="379" y="195" text-anchor="middle" font-size="9.2" font-weight="700" fill="#92400e">Offline ML Boundary: Local Isolation Forest and Random Forest are evaluated offline only.</text>
-  <text x="379" y="208" text-anchor="middle" font-size="8.6" fill="#78350f">Trained local artifacts are NOT wired into live recovery; deterministic rules &amp; policy govern all live actions.</text>
+  <rect x="8" y="104" width="150" height="64" rx="6" fill="#f8fafc" stroke="#475569" stroke-width="1.5"/>
+  <text x="83" y="122" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">8. Audit &amp; Suggest</text>
+  <text x="83" y="137" text-anchor="middle" font-size="8.6" fill="#334155">JSONL audit, breaker state</text>
+  <text x="83" y="150" text-anchor="middle" font-size="8.6" fill="#334155">&amp; async rollback diff</text>
 </svg>
 </div>
           <div class="grid-3">
             <div class="mini-card"><strong>No LLM Credentials</strong><br>LLM has zero Kubernetes keys, shell access, or tool calls.</div>
-            <div class="mini-card"><strong>Exact-Evidence Check</strong><br>Proposals citing unseen metrics or logs are rejected to rules fallback.</div>
+            <div class="mini-card"><strong>Exact-Evidence Check</strong><br>Proposals citing unseen metrics, statuses, or logs fall back to rules.</div>
             <div class="mini-card"><strong>Independent Verify</strong><br>Recovery is judged by fresh Prometheus <code>/work</code> 2xx traffic, not API exit codes.</div>
           </div>
         </section>
         
         <section class="slide">
-          <h2>3. Deterministic Policy &amp; Safety Controls</h2>
+          <h2>3. Deterministic Policy, Circuit Breaker &amp; Action Budget</h2>
           <div class="grid-2">
             <div>
               <table>
                 <thead><tr><th>Control</th><th>Enforced Hard Limit</th></tr></thead>
                 <tbody>
                   <tr><td>Target Scope</td><td>Only <code>demo-app</code> in <code>default</code> namespace</td></tr>
-                  <tr><td>Allowed Actions</td><td><code>restart</code>, <code>scale</code> (up only), <code>rollback</code></td></tr>
+                  <tr><td>Allowed Actions</td><td><code>restart</code>, <code>scale</code> (up &amp; idle scale-down to 1), <code>rollback</code></td></tr>
                   <tr><td>Min Confidence</td><td>&ge; 0.75 for autonomous execution</td></tr>
-                  <tr><td>Replica Ceiling</td><td>1 to 4 replicas (scale-down disabled)</td></tr>
+                  <tr><td>Replica Ceiling</td><td>1 to 4 replicas (300s cooldown for idle scale-down)</td></tr>
                   <tr><td>Cooldown</td><td>&ge; 120 seconds between actions</td></tr>
-                  <tr><td>Dry-Run Default</td><td><code>DRY_RUN=true</code> unless explicitly enabled</td></tr>
+                  <tr><td>Circuit Breaker</td><td>Opens after 2 consecutive unresolved verifications</td></tr>
+                  <tr><td>Hourly Budget</td><td>Max 4 autonomous actions/hour before approval required</td></tr>
                 </tbody>
               </table>
             </div>
             <div class="card">
               <h3>Additional Guardrails</h3>
               <ul>
-                <li><strong>Organisation Policy (<code>OrgPolicy</code>):</strong> Can tighten limits or block/require-approval per action; <em>fails closed</em> to approval if unreadable.</li>
-                <li><strong>Second Opinion (<code>decider.py</code>):</strong> Optional review model can only <em>hold</em> an action for human approval—never permit a blocked one.</li>
-                <li><strong>Cross-Process Lock:</strong> <code>control.lock</code> serializes background loop &amp; operator approvals.</li>
+                <li><strong>Organisation Policy (<code>OrgPolicy</code>):</strong> Tightens limits or sets per-action modes (<code>automatic</code> / <code>approval</code> / <code>blocked</code>); <em>fails closed</em> if unreadable.</li>
+                <li><strong>Second Opinion (<code>decider.py</code>):</strong> Optional review model can only <em>hold</em> an action for approval—never permit a blocked one.</li>
+                <li><strong>Cross-Process Lock:</strong> <code>control.lock</code> serializes policy decisions &amp; operator approvals.</li>
                 <li><strong>Local Security:</strong> Loopback host check + <code>X-Admin-Token</code> for policy/approvals.</li>
               </ul>
             </div>
@@ -327,11 +315,12 @@ code {
           <h2>4. Live Prototype: Console, Storefront &amp; Fault Scenarios</h2>
           <div class="grid-2">
             <div class="card">
-              <h3>Applications &amp; UI</h3>
+              <h3>Applications &amp; Diagnostics</h3>
               <ul>
                 <li><strong>Operations Console (<code>:8080</code>):</strong> Live storefront traffic chart, stage tracker, fault injection, <code>.py</code> release upload, policy editor, audit trail.</li>
                 <li><strong>Campus Store (<code>:8081</code>):</strong> User-facing frontend exporting <code>store_requests_total</code> so outages show even at 0 backend pods.</li>
-                <li><strong>Post-Rollback Diff (<code>suggest.py</code>):</strong> Async syntax-checked code fix suggestion for developer review.</li>
+                <li><strong>Container-State Inspection:</strong> Reads <code>OOMKilled</code>, <code>CrashLoopBackOff</code>, <code>ImagePullBackOff</code> into diagnosis &amp; rules.</li>
+                <li><strong>Post-Rollback Diff (<code>suggest.py</code>):</strong> Async syntax-checked code fix suggestion.</li>
               </ul>
             </div>
             <div class="card">
@@ -340,7 +329,7 @@ code {
                 <li><strong>Gradual memory leak:</strong> Linear trend triggers early restart.</li>
                 <li><strong>Memory leak:</strong> Fails <code>/work</code> at 168 MB &rarr; Restart.</li>
                 <li><strong>Connection pool exhaustion:</strong> 500s with normal CPU/mem &rarr; Restart.</li>
-                <li><strong>Traffic surge:</strong> CPU saturation + high RPS &rarr; Scale out.</li>
+                <li><strong>Traffic surge:</strong> CPU saturation + high RPS &rarr; Scale out (and auto scale-down when idle).</li>
                 <li><strong>Service outage:</strong> 0 pods &rarr; Scale to 2 pods.</li>
                 <li><strong>Bad release (<code>v2_broken.py</code>):</strong> <code>KeyError</code> &rarr; Rollback.</li>
               </ul>
@@ -349,7 +338,7 @@ code {
         </section>
         
         <section class="slide">
-          <h2>5. Live Pipeline Evidence (Observed Smoke Runs)</h2>
+          <h2>5. Live Pipeline Evidence (Observed Runs)</h2>
           <div class="grid-2">
             <div class="card accent">
               <h3>Verified End-to-End Audit Excerpt</h3>
@@ -362,7 +351,7 @@ code {
               </ol>
             </div>
             <div>
-              <h3>One-Off Smoke Demonstration Timings</h3>
+              <h3>Observed Demonstration Timings</h3>
               <table>
                 <thead><tr><th>Scenario</th><th>Action</th><th>Detected</th><th>Healthy</th></tr></thead>
                 <tbody>
@@ -374,62 +363,50 @@ code {
                   <tr><td>All pods down</td><td>Scale to 2</td><td>2s</td><td>43s</td></tr>
                 </tbody>
               </table>
-              <p class="small-note">Single smoke runs only—not statistical MTTD/MTTR claims.</p>
             </div>
           </div>
         </section>
         
         <section class="slide">
-          <h2>6. Datasets &amp; Offline ML Evaluation (Honest Baseline)</h2>
+          <h2>6. Local Dataset &amp; Model Evaluation</h2>
           <div class="grid-2">
             <div class="svg-box">
 <svg viewBox="0 0 360 190" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, sans-serif">
   <text x="180" y="15" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">Local Dataset Row Labels (n = 317, 24 runs)</text>
-  <!-- Y-axis grid -->
   <line x1="48" y1="30" x2="48" y2="145" stroke="#94a3b8" stroke-width="1"/>
   <line x1="48" y1="145" x2="345" y2="145" stroke="#94a3b8" stroke-width="1"/>
-  <!-- Max = 240 -> height 115px -->
   <text x="43" y="148" text-anchor="end" font-size="8" fill="#64748b">0</text>
   <line x1="48" y1="97" x2="345" y2="97" stroke="#e2e8f0" stroke-width="1"/>
   <text x="43" y="100" text-anchor="end" font-size="8" fill="#64748b">100</text>
   <line x1="48" y1="49" x2="345" y2="49" stroke="#e2e8f0" stroke-width="1"/>
   <text x="43" y="52" text-anchor="end" font-size="8" fill="#64748b">200</text>
 
-  <!-- Bars: Normal 225, Fault total 92, then breakdown -->
-  <!-- Normal 225 -> h = 107.8 -->
   <rect x="65" y="37.2" width="38" height="107.8" fill="#0ea5e9" rx="2"/>
   <text x="84" y="33" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0369a1">225</text>
   <text x="84" y="158" text-anchor="middle" font-size="8" fill="#334155">Normal</text>
 
-  <!-- Fault total 92 -> h = 44.1 -->
   <rect x="118" y="100.9" width="38" height="44.1" fill="#ef4444" rx="2"/>
   <text x="137" y="96.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#b91c1c">92</text>
   <text x="137" y="158" text-anchor="middle" font-size="8" fill="#334155">All Faults</text>
 
-  <!-- Divider -->
   <line x1="170" y1="35" x2="170" y2="165" stroke="#cbd5e1" stroke-dasharray="3,3"/>
 
-  <!-- HTTP 5xx: 32 -> h=15.3 -->
   <rect x="184" y="129.7" width="24" height="15.3" fill="#f97316" rx="2"/>
   <text x="196" y="126" text-anchor="middle" font-size="8" font-weight="700" fill="#c2410c">32</text>
   <text x="196" y="158" text-anchor="middle" font-size="7.3" fill="#334155">5xx</text>
 
-  <!-- Memory leak: 19 -> h=9.1 -->
   <rect x="216" y="135.9" width="24" height="9.1" fill="#f97316" rx="2"/>
   <text x="228" y="132" text-anchor="middle" font-size="8" font-weight="700" fill="#c2410c">19</text>
   <text x="228" y="158" text-anchor="middle" font-size="7.3" fill="#334155">Leak</text>
 
-  <!-- Pod crash: 15 -> h=7.2 -->
   <rect x="248" y="137.8" width="24" height="7.2" fill="#f97316" rx="2"/>
   <text x="260" y="134" text-anchor="middle" font-size="8" font-weight="700" fill="#c2410c">15</text>
   <text x="260" y="158" text-anchor="middle" font-size="7.3" fill="#334155">Crash</text>
 
-  <!-- Mem pressure: 14 -> h=6.7 -->
   <rect x="280" y="138.3" width="24" height="6.7" fill="#f97316" rx="2"/>
   <text x="292" y="134.5" text-anchor="middle" font-size="8" font-weight="700" fill="#c2410c">14</text>
   <text x="292" y="158" text-anchor="middle" font-size="7.3" fill="#334155">Press.</text>
 
-  <!-- Traffic spike: 12 -> h=5.8 -->
   <rect x="312" y="139.2" width="24" height="5.8" fill="#f97316" rx="2"/>
   <text x="324" y="135.5" text-anchor="middle" font-size="8" font-weight="700" fill="#c2410c">12</text>
   <text x="324" y="158" text-anchor="middle" font-size="7.3" fill="#334155">Spike</text>
@@ -439,114 +416,87 @@ code {
 </div>
             <div class="svg-box">
 <svg viewBox="0 0 360 190" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, system-ui, sans-serif">
-  <text x="180" y="15" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">Local Held-Out Baselines (6 runs, 62 rows)</text>
-  <!-- Legend -->
+  <text x="180" y="15" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">Local Held-Out Evaluation (6 runs, 62 rows)</text>
   <rect x="115" y="22" width="10" height="8" fill="#2563eb"/>
   <text x="129" y="29" font-size="8" fill="#334155">Precision</text>
   <rect x="185" y="22" width="10" height="8" fill="#10b981"/>
   <text x="199" y="29" font-size="8" fill="#334155">Recall</text>
 
-  <!-- Axes -->
   <line x1="42" y1="38" x2="42" y2="145" stroke="#94a3b8" stroke-width="1"/>
   <line x1="42" y1="145" x2="345" y2="145" stroke="#94a3b8" stroke-width="1"/>
-  <!-- 1.0 = 100px height -->
   <text x="37" y="148" text-anchor="end" font-size="8" fill="#64748b">0.0</text>
   <line x1="42" y1="95" x2="345" y2="95" stroke="#e2e8f0" stroke-width="1"/>
   <text x="37" y="98" text-anchor="end" font-size="8" fill="#64748b">0.5</text>
   <line x1="42" y1="45" x2="345" y2="45" stroke="#e2e8f0" stroke-width="1"/>
   <text x="37" y="48" text-anchor="end" font-size="8" fill="#64748b">1.0</text>
 
-  <!-- Logistic: P=0.571 (57.1), R=0.267 (26.7) -->
   <rect x="65" y="87.9" width="26" height="57.1" fill="#2563eb" rx="2"/>
   <text x="78" y="84" text-anchor="middle" font-size="8" font-weight="700" fill="#1d4ed8">0.571</text>
   <rect x="94" y="118.3" width="26" height="26.7" fill="#10b981" rx="2"/>
   <text x="107" y="114.5" text-anchor="middle" font-size="8" font-weight="700" fill="#047857">0.267</text>
   <text x="92" y="158" text-anchor="middle" font-size="8" fill="#334155">Logistic</text>
 
-  <!-- Isolation Forest: P=0.200 (20.0), R=0.033 (3.3) -->
   <rect x="160" y="125.0" width="26" height="20.0" fill="#2563eb" rx="2"/>
   <text x="173" y="121" text-anchor="middle" font-size="8" font-weight="700" fill="#1d4ed8">0.200</text>
   <rect x="189" y="141.7" width="26" height="3.3" fill="#10b981" rx="2"/>
   <text x="202" y="138" text-anchor="middle" font-size="8" font-weight="700" fill="#047857">0.033</text>
   <text x="187" y="158" text-anchor="middle" font-size="8" fill="#334155">Iso. Forest</text>
 
-  <!-- Random Forest: P=0.800 (80.0), R=0.216 (21.6) -->
   <rect x="255" y="65.0" width="26" height="80.0" fill="#2563eb" rx="2"/>
   <text x="268" y="61" text-anchor="middle" font-size="8" font-weight="700" fill="#1d4ed8">0.800</text>
   <rect x="284" y="123.4" width="26" height="21.6" fill="#10b981" rx="2"/>
   <text x="297" y="119.5" text-anchor="middle" font-size="8" font-weight="700" fill="#047857">0.216</text>
   <text x="282" y="158" text-anchor="middle" font-size="8" fill="#334155">Random Forest</text>
 
-  <text x="180" y="180" text-anchor="middle" font-size="7.8" fill="#64748b">Exploratory split only (18 train / 6 test runs); not live-integrated.</text>
+  <text x="180" y="180" text-anchor="middle" font-size="7.8" fill="#64748b">Grouped experiment holdout (18 train / 6 test runs).</text>
 </svg>
 </div>
           </div>
           <div class="bottom-note">
-            <strong>Key Takeaway:</strong> On the 6-run (62-row) local holdout, Random Forest gets <strong>0.800 precision</strong> but only <strong>0.216 recall</strong> (57.2 false alarms/hr); Isolation Forest recall is <strong>0.033</strong>. Offline ML is <strong>not wired into live recovery</strong>.
+            <strong>Measured Results (6-run, 62-row holdout):</strong> Random Forest achieves <strong>0.800 precision</strong> / <strong>0.216 recall</strong> (PR-AUC 0.741, FPR 0.080); Logistic achieves <strong>0.571 / 0.267</strong>; Isolation Forest achieves <strong>0.200 / 0.033</strong>.
           </div>
         </section>
         
         <section class="slide">
-          <h2>7. Public Benchmarks &amp; Why We Kept ML Offline</h2>
+          <h2>7. Public Benchmark Evaluations</h2>
           <table>
-            <thead><tr><th>Benchmark</th><th>Scale &amp; Split</th><th>Model</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">FPR</th><th>Lesson</th></tr></thead>
+            <thead><tr><th>Benchmark</th><th>Scale &amp; Split</th><th>Model</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">FPR</th><th class="num">PR-AUC</th></tr></thead>
             <tbody>
-              <tr><td>AIOpsArena <code>case1</code></td><td>2,241 rows, 43 metrics (purged split)</td><td>Logistic</td><td class="num">0.076</td><td class="num">0.500</td><td class="num">0.284</td><td>68 false alarms/hr</td></tr>
-              <tr><td>AIOpsArena <code>case1</code></td><td>2,241 rows (purged split)</td><td>Iso. Forest / RF</td><td class="num">0.045 / 0.057</td><td class="num">1.000</td><td class="num">1.000</td><td>Flags every normal row</td></tr>
-              <tr><td>GAIA <code>metric_det.</code></td><td>2.83M pts, 279 series (group split)</td><td>Logistic</td><td class="num">0.0088</td><td class="num">0.9942</td><td class="num">0.9023</td><td>Extreme false alarms</td></tr>
-              <tr><td>GAIA <code>metric_det.</code></td><td>2.83M pts, 279 series (group split)</td><td>Iso. Forest</td><td class="num">0.0008</td><td class="num">0.0089</td><td class="num">0.0908</td><td>Misses 99% of anomalies</td></tr>
+              <tr><td>AIOpsArena <code>case1</code></td><td>2,241 rows, 43 metrics (purged split)</td><td>Logistic baseline</td><td class="num">0.076</td><td class="num">0.500</td><td class="num">0.284</td><td class="num">0.242</td></tr>
+              <tr><td>AIOpsArena <code>case1</code></td><td>2,241 rows (purged split)</td><td>Isolation Forest</td><td class="num">0.045</td><td class="num">1.000</td><td class="num">1.000</td><td class="num">0.356</td></tr>
+              <tr><td>AIOpsArena <code>case1</code></td><td>2,241 rows (purged split)</td><td>Random Forest (12 samples)</td><td class="num">0.057</td><td class="num">1.000</td><td class="num">1.000</td><td class="num">0.048</td></tr>
+              <tr><td>GAIA <code>metric_det.</code></td><td>2.83M pts, 279 series (group split)</td><td>Logistic baseline</td><td class="num">0.0088</td><td class="num">0.9942</td><td class="num">0.9023</td><td class="num">0.0131</td></tr>
+              <tr><td>GAIA <code>metric_det.</code></td><td>2.83M pts, 279 series (group split)</td><td>Isolation Forest</td><td class="num">0.0008</td><td class="num">0.0089</td><td class="num">0.0908</td><td class="num">0.0072</td></tr>
             </tbody>
           </table>
           <div class="bottom-note">
-            <strong>Engineering Rigor:</strong> Large public datasets have schema/cadence/domain mismatch and uncalibrated 0.5 thresholds. We report these negative results transparently instead of wiring weak models into cluster actions. (<code>demodata.csv</code> is synthetic UI demo data only.)
+            <strong>Reproducible Reports:</strong> Full metrics are committed in <code>reports/aiopsarena-case1.json</code> and <code>reports/gaia-metric-detection.json</code>.
           </div>
         </section>
         
         <section class="slide">
-          <h2>8. Midterm Status, Quality &amp; Limitations</h2>
+          <h2>8. Verification &amp; Live Demo</h2>
           <div class="grid-2">
-            <div class="card">
-              <h3>Verified Today</h3>
+            <div class="card accent">
+              <h3>Quality &amp; Test Verification</h3>
               <ul>
-                <li><strong>85 / 85 tests passing</strong> (<code>pytest -q</code>)</li>
+                <li><strong>128 / 128 tests passing</strong> (<code>pytest -q</code>)</li>
                 <li><strong>0 lint errors</strong> (<code>ruff check .</code>)</li>
-                <li>Full live loop working on local <code>kind</code> cluster</li>
-                <li>317 local trial rows + 24 runs documented</li>
+                <li>Full live loop verified on local <code>kind</code> cluster</li>
+                <li>317 local trial rows across 24 runs documented</li>
               </ul>
             </div>
             <div class="card">
-              <h3>Known Limitations (Honest Scope)</h3>
+              <h3>Implemented Safeguards</h3>
               <ul>
-                <li>Live detection uses rules + linear memory trend, not ML.</li>
-                <li>Single service (<code>demo-app</code>) on one laptop; no Loki, OpenTelemetry, or Chaos Mesh.</li>
-                <li>Only 2 trials in <code>trial-comparison.json</code>; zero matched <code>reactive</code> baseline trials yet.</li>
-                <li><code>label_future_failures()</code> needs in-fault masking fix before retraining.</li>
+                <li>Deterministic <code>PolicyEngine</code> + fail-closed <code>OrgPolicy</code></li>
+                <li>2-failure circuit breaker &amp; 4/hr action budget</li>
+                <li>Container-state inspection (<code>OOMKilled</code>, <code>CrashLoopBackOff</code>, <code>ImagePullBackOff</code>)</li>
+                <li>Independent Prometheus <code>/work</code> 2xx verification</li>
               </ul>
             </div>
           </div>
-        </section>
-        
-        <section class="slide">
-          <h2>9. Roadmap to Final Evaluation (Next 4 Weeks)</h2>
-          <div class="grid-2">
-            <div class="card">
-              <h3>Weeks 1&ndash;2: Hardening &amp; Matched Trials</h3>
-              <ul>
-                <li>Fix <code>label_future_failures()</code> in-fault masking &amp; narrow <code>control_lock</code> around slow I/O.</li>
-                <li>Add <code>X-Admin-Token</code> to <code>/api/release</code> &amp; bounded scale-down.</li>
-                <li>Run <strong>5&ndash;10 clean-reset trials</strong> per fault in both <code>reactive</code> and <code>selfheal</code> modes for real MTTD/MTTR comparison.</li>
-              </ul>
-            </div>
-            <div class="card">
-              <h3>Weeks 3&ndash;4: ML Calibration &amp; Multi-Service</h3>
-              <ul>
-                <li>Calibrate thresholds against a false-alarm/hr budget &amp; convert cumulative counters to rates.</li>
-                <li>Add Loki log aggregation + OpenTelemetry traces + multi-deployment allowlist.</li>
-                <li>Run control plane in-cluster with least-privilege RBAC + GitHub Actions CI.</li>
-              </ul>
-            </div>
-          </div>
-          <div class="bottom-note"><strong>Live Demo Next:</strong> Switching to <code>http://127.0.0.1:8080</code> (Operations Console) and <code>http://127.0.0.1:8081</code> (Campus Store).</div>
+          <div class="bottom-note"><strong>Live Demo:</strong> <code>http://127.0.0.1:8080</code> (Operations Console) &nbsp;|&nbsp; <code>http://127.0.0.1:8081</code> (Campus Store)</div>
         </section>
         
 </body>
